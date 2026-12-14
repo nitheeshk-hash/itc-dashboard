@@ -24,6 +24,7 @@
   <nav class="tabs" id="tabs">
     <button data-view="add" class="admin-only">✏️ Add & Publish</button>
     <button data-view="questions">Question Bank</button>
+    <button data-view="dpp">📅 Daily Practice <span class="count" id="dppCount" hidden></span></button>
     <button data-view="formulas">Formula Sheet</button>
     <button data-view="tools">Calculators</button>
     <button data-view="overview">Syllabus</button>
@@ -63,6 +64,20 @@
       <div class="progress-line" id="qProgress"></div>
     </div>
     <div id="qList" class="q-list"></div>
+  </section>
+
+  <!-- DAILY PRACTICE -->
+  <section class="view" id="view-dpp">
+    <div class="filters card">
+      <div class="dpp-intro"><b>📅 Daily Practice Problems</b> — fresh problems from your faculty. Try them yourself first; use 💡 Hints only if stuck.</div>
+      <div class="chips" id="dModuleChips"></div>
+      <div class="filter-row">
+        <input type="search" id="dSearch" placeholder="Search practice problems…">
+        <label class="check"><input type="checkbox" id="dHideDone"> Hide done</label>
+      </div>
+      <div class="progress-line" id="dProgress"></div>
+    </div>
+    <div id="dList" class="q-list"></div>
   </section>
 
   <!-- FORMULAS -->
@@ -143,7 +158,8 @@
   <!-- ADD CONTENT -->
   <section class="view" id="view-add">
     <div class="card">
-      <h2>Admin — add questions, equations and pictures</h2>
+      <h2>Admin — add Daily Practice Problems, equations and pictures</h2>
+      <p class="help">Questions you add here appear in the students' <b>📅 Daily Practice</b> tab (the built-in Question Bank stays separate). Equations you add go into the Formula Sheet.</p>
       <ol class="steps">
         <li>Fill the form below and press <b>Save</b>. It shows up in this dashboard on <b>your</b> computer straight away (marked “not published”).</li>
         <li>Stuck on an answer? Press <b>✨ Solve with AI</b> — it reads the question (or its picture), writes a worked answer, a hint and picks the hint equations. Check it, edit if needed, then Save.</li>
@@ -166,6 +182,7 @@
             <label>Part<select id="aqPart"><option value="A">A (3 marks)</option><option value="B">B (long)</option></select></label>
             <label>Marks<input id="aqMarks" type="number" min="1" max="14" value="3"></label>
           </div>
+          <label>Show in Daily Practice on <span class="help">(pick a future date to schedule it — students see it from that day)</span><input type="date" id="aqDate"></label>
           <label>Type<select id="aqType"><option value="numerical">Numerical</option><option value="theory">Theory</option><option value="derivation">Derivation / proof</option></select></label>
           <label>Question text <span class="help">Put maths between $ signs, e.g. $H(X)=-\sum p\log_2 p$</span>
             <textarea id="aqText" rows="4" required></textarea></label>

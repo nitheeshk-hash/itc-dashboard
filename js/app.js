@@ -69,9 +69,11 @@
     return out;
   }
   let ALL_EQ = [], ALL_Q = [], EQ = {};
+  const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
+  const niceDate = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   function rebuild() {
     ALL_EQ = EQUATIONS.concat(userItems("equation"));
-    ALL_Q = QUESTIONS.concat(userItems("question"));
+    ALL_Q = QUESTIONS.concat(userItems("question").filter((q) => window.ADMIN_MODE || !q.date || q.date <= today()));
     EQ = {}; ALL_EQ.forEach((e) => (EQ[e.id] = e));
   }
   rebuild();
@@ -80,7 +82,7 @@
   const saveDone = () => save("itc-done", [...DONE]);
 
   /* ---------------- state & navigation ---------------- */
-  const state = { view: "questions", qMod: 0, fMod: 0, qEq: null };
+  const state = { view: "questions", qMod: 0, fMod: 0, dMod: 0, qEq: null };
   $("#courseName").textContent = `${COURSE.code} · ${COURSE.name}`;
   $("#courseMeta").textContent = `${COURSE.sem} · ${COURSE.credits}`;
 
@@ -91,7 +93,8 @@
     $$(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + view));
     $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
     if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
-    ({ overview: renderOverview, questions: renderQuestions, formulas: renderFormulas, add: renderAdd }[view] || (() => {}))();
+    updateDppCount();
+    ({ overview: renderOverview, questions: renderQuestions, dpp: renderDpp, formulas: renderFormulas, add: renderAdd }[view] || (() => {}))();
     window.scrollTo(0, 0);
   }
   $$("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.view)));
@@ -166,7 +169,7 @@
   /* ---------------- questions ---------------- */
   function filteredQuestions() {
     const s = $("#qSearch").value.trim().toLowerCase(), part = $("#qPart").value, type = $("#qType").value, hide = $("#qHideDone").checked;
-    return ALL_Q.filter((q) =>
+    return ALL_Q.filter((q) => !q.mine &&
       (!state.qMod || q.m === state.qMod) && (!part || q.part === part) && (!type || q.type === type) &&
       (!hide || !DONE.has(q.id)) && (!state.qEq || (q.hints || []).includes(state.qEq)) &&
       (!s || (q.q + " " + (q.tip || "") + " " + (q.hints || []).map((h) => EQ[h]?.title || "").join(" ")).toLowerCase().includes(s)));
@@ -175,7 +178,8 @@
     const txt = q.mine ? userText(q.q) : q.q;
     return `<div class="q ${DONE.has(q.id) ? "done" : ""}" id="q-${esc(q.id)}" style="--mc:${MC[q.m]}">
       <div class="q-head"><span class="badge mod">Module ${q.m}</span><span class="badge">Part ${q.part}</span><span class="badge">${q.marks} marks</span><span class="badge">${esc(q.type)}</span>
-        ${q.mine ? `<span class="badge ${q.draft ? "draft" : "mine"}">${q.draft ? "not published" : "added by faculty"}</span>` : ""}</div>
+        ${q.mine && q.draft ? `<span class="badge draft">not published</span>` : ""}
+        ${q.mine && q.date > today() ? `<span class="badge draft">scheduled for ${esc(niceDate(q.date))}</span>` : ""}</div>
       <div class="q-text">${txt}</div>
       ${q.img ? `<img class="qimg" src="${q.img}" alt="question figure">` : ""}
       <div class="q-actions">
@@ -190,20 +194,46 @@
   function renderQuestions() {
     chips($("#qModuleChips"), state.qMod, (m) => { state.qMod = m; renderQuestions(); });
     const list = filteredQuestions();
-    const pool = ALL_Q.filter((q) => !state.qMod || q.m === state.qMod);
+    const pool = ALL_Q.filter((q) => !q.mine && (!state.qMod || q.m === state.qMod));
     const done = pool.filter((q) => DONE.has(q.id)).length;
     $("#qProgress").innerHTML = `Showing <b>${list.length}</b> question(s) · you have marked <b>${done}/${pool.length}</b> as done` +
       (state.qEq ? ` · using equation <b>${esc(EQ[state.qEq]?.title || state.qEq)}</b> <button class="btn small ghost" id="qEqClear">✕ clear</button>` : "");
     if ($("#qEqClear")) $("#qEqClear").onclick = () => { state.qEq = null; renderQuestions(); };
     $("#qList").innerHTML = list.length ? list.map(qHTML).join("") : `<div class="empty">No questions match these filters.</div>`;
-    renderMath($("#qList"));
-    $$("[data-hint]").forEach((b) => (b.onclick = () => toggleHint(b.dataset.hint, b)));
-    $$("[data-ans]").forEach((b) => (b.onclick = () => toggleAns(b.dataset.ans, b)));
-    $$("[data-done]").forEach((c) => (c.onchange = () => {
+    renderMath($("#qList")); wireQ($("#qList"));
+  }
+  function wireQ(root) {
+    $$("[data-hint]", root).forEach((b) => (b.onclick = () => toggleHint(b.dataset.hint, b)));
+    $$("[data-ans]", root).forEach((b) => (b.onclick = () => toggleAns(b.dataset.ans, b)));
+    $$("[data-done]", root).forEach((c) => (c.onchange = () => {
       c.checked ? DONE.add(c.dataset.done) : DONE.delete(c.dataset.done); saveDone();
       c.closest(".q").classList.toggle("done", c.checked);
     }));
   }
+
+  /* ---------------- daily practice problems (faculty-added) ---------------- */
+  const dppList = () => ALL_Q.filter((q) => q.mine);
+  function updateDppCount() {
+    const n = dppList().filter((q) => q.date === today()).length;
+    $("#dppCount").textContent = n ? n : ""; $("#dppCount").hidden = !n;
+  }
+  function renderDpp() {
+    chips($("#dModuleChips"), state.dMod, (m) => { state.dMod = m; renderDpp(); });
+    const s = $("#dSearch").value.trim().toLowerCase(), hide = $("#dHideDone").checked;
+    const list = dppList().filter((q) => (!state.dMod || q.m === state.dMod) && (!hide || !DONE.has(q.id)) && (!s || (q.q + " " + (q.tip || "")).toLowerCase().includes(s)));
+    const groups = {};
+    list.forEach((q) => (groups[q.date || ""] ||= []).push(q));
+    const dates = Object.keys(groups).sort().reverse();
+    const all = dppList(), done = all.filter((q) => DONE.has(q.id)).length;
+    $("#dProgress").innerHTML = `<b>${all.length}</b> practice problem(s) so far · you have done <b>${done}</b>`;
+    $("#dList").innerHTML = dates.length ? dates.map((d) => {
+      const tag = !d ? "Earlier" : d === today() ? "Today" : d > today() ? "Scheduled" : "";
+      return `<div class="day-head ${d === today() ? "today" : ""}"><h2>${d ? esc(niceDate(d)) : "Practice problems"}</h2>${tag ? `<span class="badge">${tag}</span>` : ""}<span class="help">${groups[d].length} problem(s)</span></div>` +
+        groups[d].map(qHTML).join("");
+    }).join("") : `<div class="empty">${all.length ? "No problems match these filters." : "No daily practice problems yet — check back soon!"}</div>`;
+    renderMath($("#dList")); wireQ($("#dList")); updateDppCount();
+  }
+  $("#dSearch").oninput = renderDpp; $("#dHideDone").onchange = renderDpp;
   const findQ = (id) => ALL_Q.find((q) => q.id === id);
   function toggleHint(id, btn) {
     const slot = $(".slot-hint", btn.closest(".q"));
@@ -391,7 +421,7 @@
   }));
 
   const modOpts = MODULES.map((m) => `<option value="${m.n}">Module ${m.n} — ${esc(m.title)}</option>`).join("");
-  $("#aqModule").innerHTML = modOpts; $("#aeModule").innerHTML = modOpts;
+  $("#aqModule").innerHTML = modOpts; $("#aeModule").innerHTML = modOpts; $("#aqDate").value = today();
   $("#aqPart").onchange = () => { if ($("#aqPart").value === "A") $("#aqMarks").value = 3; else if (+$("#aqMarks").value <= 3) $("#aqMarks").value = 7; };
 
   function livePreview(src, dst, display) {
@@ -434,7 +464,7 @@
   const newId = (p) => p + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
   function resetQ() {
-    $("#formQuestion").reset(); $("#aqId").value = ""; picked = new Set();
+    $("#formQuestion").reset(); $("#aqId").value = ""; $("#aqDate").value = today(); picked = new Set();
     imgs.aqImg = imgs.aqAnsImg = ""; showImg("aqImg"); showImg("aqAnsImg"); prevs.forEach((p) => p()); renderHintPick();
   }
   function resetE() { $("#formEquation").reset(); $("#aeId").value = ""; imgs.aeImg = ""; showImg("aeImg"); prevs.forEach((p) => p()); }
@@ -450,7 +480,7 @@
       kind: "question", id: $("#aqId").value || newId("u"), m: +$("#aqModule").value, part: $("#aqPart").value,
       marks: +$("#aqMarks").value || 3, type: $("#aqType").value, q: $("#aqText").value.trim(),
       hints: [...picked], hintTex: $("#aqHintTex").value.split("\n").map((s) => s.trim()).filter(Boolean),
-      tip: $("#aqTip").value.trim(), ans: $("#aqAns").value.trim(), img: imgs.aqImg, ansImg: imgs.aqAnsImg,
+      tip: $("#aqTip").value.trim(), ans: $("#aqAns").value.trim(), img: imgs.aqImg, ansImg: imgs.aqAnsImg, date: $("#aqDate").value || today(),
     };
     if (!item.q && !item.img) { toast("Type the question or add a picture"); return; }
     try { commit(item); } catch { toast("Browser storage is full — download the file and remove some pictures"); return; }
@@ -469,7 +499,7 @@
     if (it.q !== undefined) {
       $("#addKind button[data-kind=question]").click();
       $("#aqId").value = it.id; $("#aqModule").value = it.m; $("#aqPart").value = it.part; $("#aqMarks").value = it.marks; $("#aqType").value = it.type;
-      $("#aqText").value = it.q || ""; $("#aqHintTex").value = (it.hintTex || []).join("\n"); $("#aqTip").value = it.tip || ""; $("#aqAns").value = it.ans || "";
+      $("#aqDate").value = it.date || ""; $("#aqText").value = it.q || ""; $("#aqHintTex").value = (it.hintTex || []).join("\n"); $("#aqTip").value = it.tip || ""; $("#aqAns").value = it.ans || "";
       picked = new Set(it.hints || []); imgs.aqImg = it.img || ""; imgs.aqAnsImg = it.ansImg || ""; showImg("aqImg"); showImg("aqAnsImg"); renderHintPick();
     } else {
       $("#addKind button[data-kind=equation]").click();
@@ -493,7 +523,7 @@
       (pending ? `<b style="color:var(--warn)">${pending} change(s) not yet published</b> — press <b>Publish now</b>.` : `<b style="color:var(--ok)">Everything is published.</b>`) +
       (token() ? ` <span class="help">· Publishing key saved on this computer (<a href="#" id="forgetKey">remove</a>)</span>` : "");
     if ($("#forgetKey")) $("#forgetKey").onclick = (e) => { e.preventDefault(); localStorage.removeItem("itc-gh-key"); toast("Publishing key removed from this computer"); renderMyList(); };
-    const row = (it, label) => `<div class="my-item"><div class="txt"><span class="badge mod" style="--mc:${MC[it.m]}">M${it.m}</span> <span class="badge">${label}</span>
+    const row = (it, label) => `<div class="my-item"><div class="txt"><span class="badge mod" style="--mc:${MC[it.m]}">M${it.m}</span> <span class="badge">${label}</span>${it.date ? ` <span class="badge">📅 ${esc(niceDate(it.date))}</span>` : ""}
         <span class="badge ${it.draft ? "draft" : "mine"}">${it.status === "published" ? "published" : it.status === "edited" ? "edited — not published" : "new — not published"}</span>
         <div style="margin-top:4px">${it.q !== undefined ? userText((it.q || "(picture)").slice(0, 160)) : esc(it.title)}</div></div>
         <div class="btns"><button class="btn small ghost" data-edit="${esc(it.id)}">Edit</button><button class="btn small danger" data-del="${esc(it.id)}">Delete</button></div></div>`;
@@ -710,7 +740,7 @@
   };
 
   /* ---------------- start ---------------- */
-  const start = () => show(["overview", "questions", "formulas", "tools", "add"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
+  const start = () => show(["overview", "questions", "dpp", "formulas", "tools", "add"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
   window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (v && v !== state.view) show(v); });
   if (window.katex) start(); else window.addEventListener("load", start);
 })();
