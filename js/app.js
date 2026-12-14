@@ -107,18 +107,22 @@
   const DEFAULT_VIEW = window.ADMIN_MODE ? "add" : "home";
   function show(view) {
     if (view === "add" && !window.ADMIN_MODE) view = "questions";
+    if (view === "class" && !FB.teacher) { if (CLOUD && !FB.ready) FB.want = "class"; view = window.ADMIN_MODE ? "add" : "home"; }
     state.view = view; document.body.dataset.view = view;
     $$(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + view));
     $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
     if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
     updateDppCount();
-    ({ home: renderHome, overview: renderOverview, questions: renderQuestions, dpp: renderDpp, formulas: renderFormulas, add: renderAdd }[view] || (() => {}))();
+    ({ home: renderHome, overview: renderOverview, questions: renderQuestions, dpp: renderDpp, formulas: renderFormulas, add: renderAdd, ranks: renderRanks, class: () => renderClass() }[view] || (() => {}))();
     window.scrollTo(0, 0);
   }
   $$("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.view)));
 
   /* ---------------- streaks & points (saved on this device) ---------------- */
-  let PROG = load("itc-progress", { streak: 0, last: "", xp: 0, day: "", dayCount: 0, review: [] });
+  const NEWPROG = () => ({ streak: 0, last: "", xp: 0, day: "", dayCount: 0, review: [], week: "", weekXp: 0, days: {}, marks: {} });
+  let PROG = Object.assign(NEWPROG(), load("itc-progress", {}));
+  function weekKey(d = new Date()) { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toLocaleDateString("en-CA"); }
+  const weekXpNow = () => (PROG.week === weekKey() ? PROG.weekXp : 0);
   const GOAL = 5;
   const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString("en-CA"); };
   const streakNow = () => (PROG.last === today() || PROG.last === yesterday() ? PROG.streak : 0);
@@ -129,9 +133,13 @@
     if (PROG.day !== t) { PROG.day = t; PROG.dayCount = 0; }
     PROG.dayCount++;
     PROG.xp += got ? 10 : 3;
+    if (PROG.week !== weekKey()) { PROG.week = weekKey(); PROG.weekXp = 0; }
+    PROG.weekXp += got ? 10 : 3;
+    PROG.days[t] = (PROG.days[t] || 0) + 1;
+    PROG.marks[id] = { r: got ? "got" : "again", t: new Date().toISOString() };
     PROG.review = PROG.review.filter((r) => r !== id);
     if (got) DONE.add(id); else { PROG.review.push(id); DONE.delete(id); }
-    saveDone(); save("itc-progress", PROG);
+    saveDone(); save("itc-progress", PROG); cloudSave();
   }
 
   /* ---------------- home (landing) ---------------- */
@@ -139,7 +147,9 @@
   const notDoneFirst = (list) => list.filter((q) => !DONE.has(q.id)).concat(list.filter((q) => DONE.has(q.id)));
   function renderHome() {
     const h = new Date().getHours();
-    $("#hello").textContent = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+    renderHomeRank(); renderAccount();
+    if (FB.profile) { $("#hello").textContent = (h < 12 ? "Good morning, " : h < 17 ? "Good afternoon, " : "Good evening, ") + FB.profile.name.split(" ")[0]; }
+    else $("#hello").textContent = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
     $("#hStreak").textContent = streakNow(); $("#hXp").textContent = PROG.xp;
     $("#hStreakBox").classList.toggle("lit", PROG.last === today());
     const c = Math.min(todayCount(), GOAL), circ = 2 * Math.PI * 29;
@@ -353,7 +363,7 @@
     $$("[data-hint]", root).forEach((b) => (b.onclick = () => toggleHint(b.dataset.hint, b)));
     $$("[data-ans]", root).forEach((b) => (b.onclick = () => toggleAns(b.dataset.ans, b)));
     $$("[data-done]", root).forEach((c) => (c.onchange = () => {
-      c.checked ? DONE.add(c.dataset.done) : DONE.delete(c.dataset.done); saveDone();
+      c.checked ? DONE.add(c.dataset.done) : DONE.delete(c.dataset.done); saveDone(); cloudSave();
       c.closest(".q").classList.toggle("done", c.checked);
     }));
   }
@@ -703,7 +713,8 @@
     $$("[data-edit]").forEach((b) => (b.onclick = () => editItem(b.dataset.edit)));
     $$("[data-del]").forEach((b) => (b.onclick = () => deleteItem(b.dataset.del)));
   }
-  function renderAdd() { renderHintPick(); renderMyList(); renderAiKey(); }
+  function renderAdd() {
+    renderClassState(); renderHintPick(); renderMyList(); renderAiKey(); }
 
   $("#exportBtn").onclick = () => {
     const data = exportList();
@@ -948,8 +959,247 @@
     LOCAL = { items: {}, deleted: [] }; save("itc-local", LOCAL); rebuild(); renderAdd();
   };
 
+  /* ---------------- sign-in, online progress, leaderboard, class report (Firebase) ---------------- */
+  const CLOUD = !!window.FIREBASE_CONFIG;
+  const FB = { ready: false, user: null, profile: null, teacher: false, fs: null, db: null, auth: null, authMod: null, board: null, boardAt: 0, rkKind: "week", cl: null, clSort: "xp", clDir: -1 };
+  const SDK = window.FIREBASE_SDK_BASE || "https://www.gstatic.com/firebasejs/10.12.2/";
+  if (CLOUD) document.documentElement.classList.add("cloud");
+  const streakOf = (r) => (r.last === today() || r.last === yesterday() ? r.streak || 0 : 0);
+  const weekOf = (r) => (r.week === weekKey() ? r.weekXp || 0 : 0);
+  const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+
+  async function cloudInit() {
+    if (!CLOUD) return;
+    try {
+      const [app, auth, fs] = await Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"), import(SDK + "firebase-firestore.js")]);
+      const a = app.initializeApp(window.FIREBASE_CONFIG);
+      FB.auth = auth.getAuth(a); FB.authMod = auth; FB.fs = fs; FB.db = fs.getFirestore(a);
+      auth.onAuthStateChanged(FB.auth, onUser);
+    } catch (e) {
+      console.error(e);
+      if (!window.ADMIN_MODE) gate(`<p class="err">Could not connect. Check your internet and reload the page.</p><button class="btn" onclick="location.reload()">Reload</button>`);
+    }
+  }
+  function gate(html) { $("#gate").hidden = !html; if (html) $("#gateBody").innerHTML = html; }
+  function gateSignIn(msg = "") {
+    if (window.ADMIN_MODE) { gate(""); return; }
+    gate(`<p>Sign in once with your Google account. Your streak, points and progress are then saved and follow you to any phone.</p>
+      <button class="gbtn" id="gSign"><svg viewBox="0 0 48 48" width="20" height="20"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Sign in with Google</button>
+      ${msg ? `<p class="err">${esc(msg)}</p>` : ""}<p class="help">Use your college Google account if you have one.</p>`);
+    $("#gSign").onclick = signIn;
+  }
+  async function signIn() {
+    const A = FB.authMod, prov = new A.GoogleAuthProvider();
+    prov.setCustomParameters({ prompt: "select_account" });
+    try { await A.signInWithPopup(FB.auth, prov); }
+    catch (e) {
+      if (e && /popup-blocked|operation-not-supported/.test(e.code)) return A.signInWithRedirect(FB.auth, prov);
+      if (e && /popup-closed|cancelled-popup/.test(e.code)) return;
+      if (e && /unauthorized-domain/.test(e.code)) return gateSignIn("This website is not yet allowed in Firebase (Authorized domains). Ask your faculty.");
+      gateSignIn("Sign-in failed: " + ((e && e.message) || e));
+    }
+  }
+  async function signOutNow() {
+    await FB.authMod.signOut(FB.auth);
+    PROG = NEWPROG(); DONE = new Set(); save("itc-progress", PROG); saveDone(); localStorage.removeItem("itc-uid");
+    $("#modal").hidden = true; location.reload();
+  }
+
+  async function onUser(u) {
+    FB.user = u; FB.ready = true; FB.profile = null; FB.teacher = false;
+    document.documentElement.classList.remove("teacher");
+    if (!u) { renderAccount(); if (window.ADMIN_MODE) renderClassState(); return gateSignIn(); }
+    // is this the teacher? (only teachers may list every student's record)
+    try { await FB.fs.getDocs(FB.fs.query(FB.fs.collection(FB.db, "students"), FB.fs.limit(1))); FB.teacher = true; } catch {}
+    document.documentElement.classList.toggle("teacher", FB.teacher);
+    // a different person on this phone: start from a clean slate
+    if (load("itc-uid", null) !== u.uid) { PROG = NEWPROG(); DONE = new Set(); save("itc-uid", u.uid); }
+    let snap = null;
+    try { snap = await FB.fs.getDoc(FB.fs.doc(FB.db, "students", u.uid)); } catch (e) { console.error(e); }
+    const r = snap && snap.exists() ? snap.data() : null;
+    if (r) { FB.profile = { name: r.name, roll: r.roll }; mergeRemote(r); }
+    gate("");
+    if (!FB.profile && !FB.teacher) askProfile();
+    else { cloudSave(true); }
+    renderAccount(); if (window.ADMIN_MODE) renderClassState();
+    show(FB.want && FB.teacher ? FB.want : state.view); FB.want = null;
+  }
+  function askProfile() {
+    const nm = (FB.user.displayName || "").trim();
+    gate(`<p>Welcome! Tell us who you are, so your faculty can see your progress.</p>
+      <form id="pForm" class="pform">
+        <label>Your name<input id="pName" required maxlength="40" value="${esc(nm)}"></label>
+        <label>Roll number<input id="pRoll" required maxlength="20" placeholder="e.g. U2104056" autocapitalize="characters"></label>
+        <button class="btn" type="submit">Start practising</button>
+      </form><p class="help">Signed in as ${esc(FB.user.email)} · <a href="#" id="pOut">not you?</a></p>`);
+    $("#pOut").onclick = (e) => { e.preventDefault(); signOutNow(); };
+    $("#pForm").onsubmit = async (e) => {
+      e.preventDefault();
+      FB.profile = { name: $("#pName").value.trim(), roll: $("#pRoll").value.trim().toUpperCase() };
+      gate(""); await cloudSave(true); renderAccount(); show(state.view);
+    };
+  }
+  function mergeRemote(r) {
+    const L = PROG;
+    PROG.xp = Math.max(L.xp || 0, r.xp || 0);
+    if ((r.last || "") > (L.last || "")) { PROG.streak = r.streak || 0; PROG.last = r.last; }
+    else if (r.last === L.last) PROG.streak = Math.max(L.streak || 0, r.streak || 0);
+    const wk = weekKey();
+    PROG.weekXp = Math.max(L.week === wk ? L.weekXp : 0, r.week === wk ? r.weekXp || 0 : 0); PROG.week = wk;
+    const days = Object.assign({}, r.days || {});
+    for (const [d, n] of Object.entries(L.days || {})) days[d] = Math.max(days[d] || 0, n);
+    PROG.days = days; PROG.day = today(); PROG.dayCount = days[today()] || 0;
+    const marks = Object.assign({}, r.marks || {});
+    for (const [id, m] of Object.entries(L.marks || {})) if (!marks[id] || marks[id].t < m.t) marks[id] = m;
+    PROG.marks = marks;
+    (r.done || []).forEach((id) => DONE.add(id));
+    PROG.review = [...new Set([...(r.review || []), ...(L.review || [])])].filter((id) => !(marks[id] && marks[id].r === "got"));
+    save("itc-progress", PROG); saveDone();
+  }
+  let saveTimer;
+  function cloudSave(now) {
+    if (!FB.user || !FB.profile) return Promise.resolve();
+    clearTimeout(saveTimer);
+    return new Promise((res) => (saveTimer = setTimeout(async () => {
+      const u = FB.user, F = FB.fs, base = { name: FB.profile.name, roll: FB.profile.roll, xp: PROG.xp, streak: PROG.streak, last: PROG.last, week: weekKey(), weekXp: weekXpNow() };
+      try {
+        await F.setDoc(F.doc(FB.db, "students", u.uid), { ...base, email: u.email || "", days: PROG.days, marks: PROG.marks, done: [...DONE], review: PROG.review, updated: F.serverTimestamp() });
+        await F.setDoc(F.doc(FB.db, "board", u.uid), base);
+        FB.boardAt = 0;
+      } catch (e) { console.error("save failed", e); }
+      res();
+    }, now ? 0 : 1200)));
+  }
+
+  function renderAccount() {
+    const b = $("#meBtn"); if (!b) return;
+    b.hidden = !FB.user;
+    if (!FB.user) return;
+    const nm = FB.profile ? FB.profile.name : FB.user.displayName || FB.user.email;
+    b.textContent = initials(nm);
+    b.onclick = () => {
+      modal(`<h2>${esc(nm)}</h2><p>${FB.profile ? `Roll number <b>${esc(FB.profile.roll)}</b><br>` : ""}${esc(FB.user.email || "")}${FB.teacher ? "<br><b>Faculty account</b>" : ""}</p>
+        <p>🔥 ${streakNow()} day streak · 💎 ${PROG.xp} points · ${DONE.size} problems done</p>
+        <div class="row-btns">${FB.profile ? '<button class="btn ghost" id="mEdit">Change name / roll</button>' : ""}<button class="btn ghost" id="mOut">Sign out</button></div>`);
+      $("#mOut").onclick = signOutNow;
+      if ($("#mEdit")) $("#mEdit").onclick = () => { $("#modal").hidden = true; askProfile(); $("#pRoll").value = FB.profile.roll; $("#pName").value = FB.profile.name; };
+    };
+  }
+
+  /* leaderboard */
+  async function loadBoard(force) {
+    if (!FB.user) return null;
+    if (!force && FB.board && Date.now() - FB.boardAt < 5 * 60e3) return FB.board;
+    const snap = await FB.fs.getDocs(FB.fs.collection(FB.db, "board"));
+    FB.board = snap.docs.map((d) => ({ uid: d.id, ...d.data() })); FB.boardAt = Date.now();
+    return FB.board;
+  }
+  function ranked(list, kind) {
+    const v = (r) => (kind === "week" ? weekOf(r) : r.xp || 0);
+    return list.filter((r) => r.name && (kind === "all" || v(r) > 0)).sort((a, b) => v(b) - v(a) || streakOf(b) - streakOf(a)).map((r) => ({ ...r, v: v(r) }));
+  }
+  async function renderRanks() {
+    if (!CLOUD) { $("#rkList").innerHTML = `<div class="empty">The leaderboard is not switched on yet.</div>`; return; }
+    if (!FB.user) { $("#rkList").innerHTML = `<div class="empty">Sign in to see the leaderboard.</div>`; return; }
+    $$("#rkSeg button").forEach((b) => b.classList.toggle("on", b.dataset.k === FB.rkKind));
+    $("#rkList").innerHTML = `<div class="empty">Loading…</div>`;
+    let list; try { list = await loadBoard(); } catch (e) { $("#rkList").innerHTML = `<div class="empty err">Could not load the leaderboard.</div>`; return; }
+    const R = ranked(list, FB.rkKind), me = FB.user.uid;
+    const top = R.slice(0, 3), order = [1, 0, 2].filter((i) => top[i]);
+    $("#rkPodium").innerHTML = top.length ? order.map((i) => `<div class="pd p${i + 1} ${top[i].uid === me ? "is-me" : ""}">
+        <div class="av">${esc(initials(top[i].name))}</div><b>${esc(top[i].name.split(" ")[0])}</b><span>${top[i].v} pts</span><div class="stand">${i + 1}</div></div>`).join("") : "";
+    $("#rkList").innerHTML = R.length ? R.map((r, i) => `<div class="rk ${r.uid === me ? "is-me" : ""}"><span class="pos">${i + 1}</span><div class="av">${esc(initials(r.name))}</div>
+        <div class="nm"><b>${esc(r.name)}${r.uid === me ? " (you)" : ""}</b><span>🔥 ${streakOf(r)} day streak</span></div><span class="pts">${r.v}<small> pts</small></span></div>`).join("")
+      : `<div class="empty">${FB.rkKind === "week" ? "No points yet this week. Be the first!" : "No one has practised yet."}</div>`;
+  }
+  $$("#rkSeg button").forEach((b) => (b.onclick = () => { FB.rkKind = b.dataset.k; renderRanks(); }));
+  async function renderHomeRank() {
+    const el = $("#hRank"); el.hidden = true;
+    if (!FB.user || !FB.profile) return;
+    try {
+      const R = ranked(await loadBoard(), "week"), i = R.findIndex((r) => r.uid === FB.user.uid);
+      el.innerHTML = i >= 0 ? `<b>You're #${i + 1} of ${R.length} this week</b><span>${weekXpNow()} points · see the leaderboard ›</span>` : `<b>Leaderboard</b><span>Answer a card to join this week's board ›</span>`;
+      el.hidden = false; el.onclick = () => show("ranks");
+    } catch {}
+  }
+
+  /* class report (faculty) */
+  async function loadClass(force) {
+    if (!force && FB.cl) return FB.cl;
+    const snap = await FB.fs.getDocs(FB.fs.collection(FB.db, "students"));
+    FB.cl = snap.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((r) => r.roll); return FB.cl;
+  }
+  const last7 = () => [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d.toLocaleDateString("en-CA"); });
+  const daysSince = (d) => (d ? Math.round((new Date(today()) - new Date(d)) / 864e5) : Infinity);
+  async function renderClass(force) {
+    if (!FB.teacher) { $("#clTable").innerHTML = ""; $("#clTiles").innerHTML = `<div class="empty">Only faculty can see this page.</div>`; return; }
+    $("#clTiles").innerHTML = `<div class="empty">Loading…</div>`;
+    let L; try { L = await loadClass(force); } catch (e) { $("#clTiles").innerHTML = `<div class="empty err">Could not load: ${esc(e.message)}</div>`; return; }
+    const t = today(), d7 = last7();
+    const rows = L.map((r) => ({ ...r, st: streakOf(r), wk: weekOf(r), tod: (r.days || {})[t] || 0, n7: d7.map((d) => (r.days || {})[d] || 0), nd: (r.done || []).length, ds: daysSince(r.last) }));
+    const act = rows.filter((r) => r.tod > 0).length;
+    $("#clTiles").innerHTML = [
+      [rows.length, "students signed in"], [act, "practised today"], [rows.filter((r) => r.n7.some(Boolean)).length, "practised this week"],
+      [rows.length ? Math.round(rows.reduce((a, r) => a + r.st, 0) / rows.length * 10) / 10 : 0, "average streak (days)"],
+    ].map(([n, l]) => `<div class="cl-tile"><b>${n}</b><span>${l}</span></div>`).join("");
+    FB.clRows = rows; drawClassTable(); drawClassQs(rows);
+  }
+  const COLS = [["roll", "Roll no."], ["name", "Name"], ["st", "Streak"], ["xp", "Points"], ["wk", "This week"], ["nd", "Done"], ["tod", "Today"], ["n7", "Last 7 days"], ["last", "Last practised"]];
+  function drawClassTable() {
+    const q = $("#clSearch").value.trim().toLowerCase(), f = $("#clShow").value;
+    let rows = (FB.clRows || []).filter((r) => (!q || (r.name + " " + r.roll).toLowerCase().includes(q)) &&
+      (f === "all" || (f === "notToday" && !r.tod) || (f === "inactive" && r.ds >= 3)));
+    const k = FB.clSort, dir = FB.clDir;
+    const val = (r) => (k === "n7" ? r.n7.reduce((a, b) => a + b, 0) : k === "last" ? r.last || "" : r[k]);
+    rows.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "string" ? x.localeCompare(y, undefined, { numeric: true }) : (x || 0) - (y || 0)) * dir; });
+    const mx = Math.max(1, ...rows.flatMap((r) => r.n7));
+    $("#clTable").innerHTML = `<thead><tr>${COLS.map(([c, l]) => `<th data-c="${c}" class="${c === k ? "on" : ""}">${l}${c === k ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>` +
+      (rows.length ? rows.map((r) => `<tr class="${r.ds >= 3 ? "cold" : ""}" title="${esc(r.email || "")}"><td>${esc(r.roll)}</td><td>${esc(r.name)}</td><td>${r.st ? "🔥 " + r.st : "0"}</td><td>${r.xp || 0}</td><td>${r.wk}</td><td>${r.nd}</td><td>${r.tod ? "✓ " + r.tod : "—"}</td>
+        <td><span class="spark">${r.n7.map((n) => `<i style="height:${n ? 4 + (14 * n) / mx : 2}px" class="${n ? "on" : ""}"></i>`).join("")}</span></td><td>${r.last ? niceDate(r.last) : "never"}</td></tr>`).join("")
+        : `<tr><td colspan="9" class="empty">No students match.</td></tr>`) + "</tbody>";
+    $$("#clTable th").forEach((th) => (th.onclick = () => { const c = th.dataset.c; FB.clDir = FB.clSort === c ? -FB.clDir : (c === "roll" || c === "name" ? 1 : -1); FB.clSort = c; drawClassTable(); }));
+  }
+  function drawClassQs(rows) {
+    const dpp = dppList().filter((q) => q.date && q.date <= today()).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
+    if (!dpp.length) { $("#clQs").innerHTML = `<div class="help">No dated Daily Practice problems yet.</div>`; return; }
+    const N = rows.length || 1;
+    $("#clQs").innerHTML = dpp.map((q) => {
+      let g = 0, a = 0; rows.forEach((r) => { const m = (r.marks || {})[q.id]; if (m) m.r === "got" ? g++ : a++; });
+      const plain = q.q.replace(/\$[^$]*\$/g, "…").slice(0, 110);
+      return `<div class="clq"><div class="clq-t"><span class="badge">${niceDate(q.date)}</span> ${esc(plain)}${q.q.length > 110 ? "…" : ""}</div>
+        <div class="clq-bar"><i class="g" style="width:${(100 * g) / N}%"></i><i class="a" style="width:${(100 * a) / N}%"></i></div>
+        <div class="clq-n"><span class="g">${g} got it</span> · <span class="a">${a} practise again</span> · ${rows.length - g - a} not tried</div></div>`;
+    }).join("");
+  }
+  $("#clSearch").oninput = drawClassTable; $("#clShow").onchange = drawClassTable;
+  $("#clRefresh").onclick = () => renderClass(true);
+  $("#clCsv").onclick = () => {
+    const d7 = last7(), head = ["Roll no", "Name", "Email", "Streak", "Points", "Points this week", "Problems done", "Cards today", ...d7, "Last practised"];
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [head, ...(FB.clRows || []).slice().sort((a, b) => String(a.roll).localeCompare(b.roll, undefined, { numeric: true }))
+      .map((r) => [r.roll, r.name, r.email, r.st, r.xp || 0, r.wk, r.nd, r.tod, ...r.n7, r.last || ""])].map((l) => l.map(q).join(","));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
+    a.download = `EC600C-class-report-${today()}.csv`; a.click();
+  };
+
+  /* admin page card */
+  function renderClassState() {
+    const el = $("#classState"); if (!el) return;
+    if (!CLOUD) { el.innerHTML = `<p class="help">Student sign-in is <b>not switched on yet</b>. Until then, each student's progress stays on their own phone. Ask Claude to finish the Firebase setup.</p>`; return; }
+    if (!FB.ready) { el.innerHTML = `<p class="help">Connecting…</p>`; return; }
+    if (!FB.user) { el.innerHTML = `<p class="help">Sign in with your faculty Google account to see the class report.</p><button class="btn" id="tSign">Sign in with Google</button>`; $("#tSign").onclick = signIn; return; }
+    el.innerHTML = FB.teacher
+      ? `<p>Signed in as <b>${esc(FB.user.email)}</b> (faculty).</p><div class="row-btns"><button class="btn" id="tOpen">Open class report</button><button class="btn ghost" id="tLb">Leaderboard</button><button class="btn ghost" id="tOut">Sign out</button></div>`
+      : `<p class="err">${esc(FB.user.email)} is not on the faculty list, so the class report is hidden.</p><button class="btn ghost" id="tOut">Sign out</button>`;
+    if ($("#tOpen")) $("#tOpen").onclick = () => show("class");
+    if ($("#tLb")) $("#tLb").onclick = () => show("ranks");
+    $("#tOut").onclick = signOutNow;
+  }
+
   /* ---------------- start ---------------- */
-  const start = () => show(["home", "overview", "questions", "dpp", "formulas", "tools", "add"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
+  const start = () => show(["home", "overview", "questions", "dpp", "formulas", "tools", "add", "ranks", "class"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
   window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (v && v !== state.view) show(v); });
   if (window.katex) start(); else window.addEventListener("load", start);
+  cloudInit();
 })();
