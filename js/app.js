@@ -78,6 +78,24 @@
   }
   rebuild();
 
+  /* ---------- automatic hint equations (keyword matching, no AI needed) ---------- */
+  function eqKeywords(e) {
+    if (HINT_KEYWORDS[e.id]) return HINT_KEYWORDS[e.id];
+    const own = (e.keywords || "").split(/[,;\n]/).map((k) => k.trim().toLowerCase()).filter(Boolean);
+    return own.length ? own : [e.title.toLowerCase()];
+  }
+  function autoHints(text, m, max = 4) {
+    const t = " " + String(text || "").toLowerCase().replace(/\s+/g, " ") + " ";
+    if (t.trim().length < 8) return [];
+    const all = ALL_EQ.map((e) => ({ e, hits: eqKeywords(e).filter((k) => t.includes(k)).length })).filter((x) => x.hits);
+    // the module the question most likely belongs to (strongest single match), besides the chosen one
+    const best = all.slice().sort((a, b) => b.hits - a.hits)[0];
+    const likely = best && best.hits >= 2 ? best.e.m : m;
+    return all.filter((x) => x.e.m === m || x.e.m === likely || x.hits >= 2) // other modules need stronger evidence
+      .map((x) => ({ id: x.e.id, s: x.hits + (x.e.m === likely ? 0.6 : 0) + (x.e.m === m ? 0.3 : 0) }))
+      .sort((a, b) => b.s - a.s).slice(0, max).map((x) => x.id);
+  }
+
   let DONE = new Set(load("itc-done", []));
   const saveDone = () => save("itc-done", [...DONE]);
 
@@ -266,10 +284,12 @@
     const slot = $(".slot-hint", btn.closest(".q"));
     if (slot.innerHTML) { slot.innerHTML = ""; btn.textContent = "Hints"; return; }
     const q = findQ(id);
-    const eqs = (q.hints || []).map((h) => EQ[h]).filter(Boolean);
+    let ids = (q.hints || []).filter((h) => EQ[h]), auto = false;
+    if (!ids.length && !(q.hintTex || []).length) { ids = autoHints(q.q + " " + (q.tip || ""), q.m); auto = ids.length > 0; }
+    const eqs = ids.map((h) => EQ[h]);
     const extra = (q.hintTex || []).filter(Boolean).map((t, i) => ({ id: `x${i}`, m: q.m, title: "Hint equation", tex: t }));
     slot.innerHTML = `<div class="hintbox"><h4>Hints</h4>${q.tip ? `<div class="tip">→ ${q.mine ? userText(q.tip) : q.tip}</div>` : ""}
-      ${eqs.length + extra.length ? `<div class="eq-grid">${eqs.concat(extra).map((e) => eqHTML(e, { noUses: true })).join("")}</div>` : "<div>No equations linked.</div>"}</div>`;
+      ${auto ? `<div class="help" style="margin-bottom:6px">Suggested automatically from the question.</div>` : ""}${eqs.length + extra.length ? `<div class="eq-grid">${eqs.concat(extra).map((e) => eqHTML(e, { noUses: true })).join("")}</div>` : "<div>No equations linked.</div>"}</div>`;
     renderMath(slot); wireEqButtons(slot);
     btn.textContent = "Hide hints";
   }
@@ -463,13 +483,25 @@
   }
   const prevs = [livePreview("#aqText", "#aqTextPrev"), livePreview("#aqAns", "#aqAnsPrev"), livePreview("#aqHintTex", "#aqHintTexPrev", true), livePreview("#aeTex", "#aeTexPrev", true)];
 
-  let picked = new Set();
+  let picked = new Set(), manualHints = false;
+  function autoPick() {
+    if (manualHints) return;
+    picked = new Set(autoHints($("#aqText").value + " " + $("#aqTip").value, +$("#aqModule").value));
+    renderHintPick();
+    $("#aqAutoNote").textContent = picked.size ? `Picked automatically from your question (${picked.size}). Tick or untick to change.` : "Start typing the question — matching equations get ticked automatically.";
+  }
+  let autoTimer;
+  ["#aqText", "#aqTip"].forEach((sel) => $(sel).addEventListener("input", () => { clearTimeout(autoTimer); autoTimer = setTimeout(autoPick, 350); }));
+  $("#aqModule").addEventListener("change", autoPick);
   function renderHintPick() {
     const s = $("#aqHintSearch").value.toLowerCase(), m = +$("#aqModule").value;
     const list = ALL_EQ.slice().sort((a, b) => (a.m === m ? 0 : 1) - (b.m === m ? 0 : 1) || a.m - b.m)
       .filter((e) => !s || (e.title + (e.note || "")).toLowerCase().includes(s));
     $("#aqHintPick").innerHTML = list.map((e) => `<label style="--mc:${MC[e.m]}"><input type="checkbox" value="${esc(e.id)}" ${picked.has(e.id) ? "checked" : ""}><span class="hm">M${e.m}</span><span>${esc(e.title)}</span></label>`).join("");
-    $$("#aqHintPick input").forEach((c) => (c.onchange = () => (c.checked ? picked.add(c.value) : picked.delete(c.value))));
+    $$("#aqHintPick input").forEach((c) => (c.onchange = () => {
+      c.checked ? picked.add(c.value) : picked.delete(c.value);
+      manualHints = true; $("#aqAutoNote").textContent = "You've chosen the hint equations yourself.";
+    }));
   }
   $("#aqHintSearch").oninput = renderHintPick;
   $("#aqModule").addEventListener("change", renderHintPick);
@@ -491,7 +523,7 @@
   const newId = (p) => p + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
   function resetQ() {
-    $("#formQuestion").reset(); $("#aqId").value = ""; $("#aqDate").value = today(); picked = new Set();
+    $("#formQuestion").reset(); $("#aqId").value = ""; $("#aqDate").value = today(); picked = new Set(); manualHints = false; $("#aqAutoNote").textContent = "Start typing the question — matching equations get ticked automatically.";
     imgs.aqImg = imgs.aqAnsImg = ""; showImg("aqImg"); showImg("aqAnsImg"); prevs.forEach((p) => p()); renderHintPick();
   }
   function resetE() { $("#formEquation").reset(); $("#aeId").value = ""; imgs.aeImg = ""; showImg("aeImg"); prevs.forEach((p) => p()); }
@@ -515,7 +547,7 @@
   };
   $("#formEquation").onsubmit = (e) => {
     e.preventDefault();
-    const item = { kind: "equation", id: $("#aeId").value || newId("ue"), m: +$("#aeModule").value, title: $("#aeTitle").value.trim(), tex: $("#aeTex").value.trim(), img: imgs.aeImg, note: $("#aeNote").value.trim() };
+    const item = { kind: "equation", id: $("#aeId").value || newId("ue"), m: +$("#aeModule").value, title: $("#aeTitle").value.trim(), tex: $("#aeTex").value.trim(), img: imgs.aeImg, note: $("#aeNote").value.trim(), keywords: $("#aeKeys").value.trim() };
     if (!item.tex && !item.img) { toast("Type the equation or add a picture"); return; }
     try { commit(item); } catch { toast("Browser storage is full"); return; }
     toast("Equation saved (not yet published)"); resetE(); renderHintPick();
@@ -527,10 +559,10 @@
       $("#addKind button[data-kind=question]").click();
       $("#aqId").value = it.id; $("#aqModule").value = it.m; $("#aqPart").value = it.part; $("#aqMarks").value = it.marks; $("#aqType").value = it.type;
       $("#aqDate").value = it.date || ""; $("#aqText").value = it.q || ""; $("#aqHintTex").value = (it.hintTex || []).join("\n"); $("#aqTip").value = it.tip || ""; $("#aqAns").value = it.ans || "";
-      picked = new Set(it.hints || []); imgs.aqImg = it.img || ""; imgs.aqAnsImg = it.ansImg || ""; showImg("aqImg"); showImg("aqAnsImg"); renderHintPick();
+      picked = new Set(it.hints || []); manualHints = picked.size > 0; imgs.aqImg = it.img || ""; imgs.aqAnsImg = it.ansImg || ""; showImg("aqImg"); showImg("aqAnsImg"); renderHintPick();
     } else {
       $("#addKind button[data-kind=equation]").click();
-      $("#aeId").value = it.id; $("#aeModule").value = it.m; $("#aeTitle").value = it.title; $("#aeTex").value = it.tex || ""; $("#aeNote").value = it.note || "";
+      $("#aeId").value = it.id; $("#aeModule").value = it.m; $("#aeTitle").value = it.title; $("#aeTex").value = it.tex || ""; $("#aeNote").value = it.note || ""; $("#aeKeys").value = it.keywords || "";
       imgs.aeImg = it.img || ""; showImg("aeImg");
     }
     prevs.forEach((p) => p()); window.scrollTo({ top: $(".add-grid").offsetTop - 80, behavior: "smooth" });
@@ -748,7 +780,7 @@
       if (out.tip) $("#aqTip").value = out.tip;
       $("#aqAns").value = out.answer;
       if (out.extra_hint_tex.length) $("#aqHintTex").value = out.extra_hint_tex.join("\n");
-      picked = new Set(out.hint_ids.filter((id) => EQ[id]));
+      picked = new Set(out.hint_ids.filter((id) => EQ[id])); manualHints = true;
       renderHintPick(); prevs.forEach((p) => p());
       msg.innerHTML = "<b>Done.</b> Check the answer below and correct anything before you Save.";
     } catch (e) {
@@ -760,6 +792,45 @@
     } finally { btn.disabled = false; btn.textContent = "Draft answer with AI"; }
   }
   $("#aiSolve").onclick = aiSolve;
+  $("#goAddEq").onclick = (e) => { e.preventDefault(); $("#addKind button[data-kind=equation]").click(); $("#aeTitle").focus(); };
+
+  async function aiEquation() {
+    if (!aiKey()) { toast("Add your AI key first (box on the right)"); $("#aiKeyState").scrollIntoView({ behavior: "smooth" }); return; }
+    const title = $("#aeTitle").value.trim(), rough = $("#aeTex").value.trim(), img = imgs.aeImg;
+    if (!title && !rough && !img) { toast("Type a name or rough equation, or add a photo first"); return; }
+    const btn = $("#aiEq"), msg = $("#aiEqMsg");
+    btn.disabled = true; btn.textContent = "Thinking…";
+    try {
+      const Anthropic = await loadSdk();
+      const client = new Anthropic({ apiKey: aiKey(), dangerouslyAllowBrowser: true });
+      const mod = MODULES.find((m) => m.n === +$("#aeModule").value);
+      const content = [];
+      if (img) { const [, mt, data] = img.match(/^data:(image\/[\w+]+);base64,(.*)$/) || []; if (data) content.push({ type: "image", source: { type: "base64", media_type: mt, data } }); }
+      content.push({ type: "text", text: `Course: EC600C Information Theory and Coding. Module ${mod.n}: ${mod.title}.\n` +
+        (title ? `Name given: ${title}\n` : "") + (rough ? `Rough equation / description: ${rough}\n` : "") + (img ? "The equation is in the attached photo.\n" : "") });
+      const response = await client.beta.messages.create({
+        model: "claude-opus-5-5", max_tokens: 4000,
+        betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+        output_config: { effort: "medium", format: { type: "json_schema", schema: {
+          type: "object", additionalProperties: false, required: ["title", "tex", "note", "keywords"],
+          properties: { title: { type: "string" }, tex: { type: "string" }, note: { type: "string" }, keywords: { type: "array", items: { type: "string" } } },
+        } } },
+        system: "You write formula-sheet entries for an Information Theory and Coding course. " +
+          "title: short name of the equation. tex: the standard textbook equation in KaTeX-compatible LaTeX, without $ signs (use \\begin{gathered} for two lines if needed). " +
+          "note: one short line on what the symbols mean or when to use it. keywords: 3-6 lower-case words or phrases that would appear in exam questions needing this equation.",
+        messages: [{ role: "user", content }],
+      });
+      if (response.stop_reason === "refusal") throw new Error("The AI declined this request.");
+      const out = JSON.parse(response.content.find((b) => b.type === "text").text);
+      if (!title) $("#aeTitle").value = out.title;
+      $("#aeTex").value = out.tex; $("#aeNote").value = out.note; $("#aeKeys").value = out.keywords.join(", ");
+      prevs.forEach((p) => p());
+      msg.innerHTML = "<b>Done.</b> Check the preview, then Save equation.";
+    } catch (e) {
+      msg.innerHTML = `<span class="err">${esc(e && e.status === 401 ? "The AI key was not accepted." : "AI failed: " + ((e && e.message) || e))}</span>`;
+    } finally { btn.disabled = false; btn.textContent = "Write it with AI"; }
+  }
+  $("#aiEq").onclick = aiEquation;
 
   $("#discardBtn").onclick = () => {
     if (!confirm("Throw away everything that is not yet published?")) return;

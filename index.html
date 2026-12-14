@@ -222,8 +222,8 @@
     <div class="add-grid">
       <div class="card">
         <div class="seg" id="addKind">
-          <button data-kind="question" class="on">Question</button>
-          <button data-kind="equation">Equation</button>
+          <button data-kind="question" class="on">Add a question</button>
+          <button data-kind="equation">Add an equation</button>
         </div>
 
         <form id="formQuestion" class="form">
@@ -242,9 +242,11 @@
           <div class="img-prev" id="aqImgPrev"></div>
           <div class="ai-bar"><button class="btn ai" type="button" id="aiSolve">Draft answer with AI</button>
             <span class="help" id="aiMsg">Fills in the answer, hint and hint equations for you to check.</span></div>
-          <label>Hint equations — tick the ones students need</label>
+          <label>Hint equations <span class="help">— picked automatically; change if you like</span></label>
+          <div class="help" id="aqAutoNote">Start typing the question — matching equations get ticked automatically.</div>
           <input type="search" id="aqHintSearch" placeholder="Filter equations…">
           <div class="hint-pick" id="aqHintPick"></div>
+          <div class="help" style="margin-top:4px">Equation not in the list? <a href="#" id="goAddEq">Add a new equation</a> — it becomes available here and in the Formula Sheet.</div>
           <label>Extra hint equation(s) in LaTeX, one per line (optional)<textarea id="aqHintTex" rows="2" placeholder="C = B\log_2(1+S/N)"></textarea></label>
           <div class="preview" id="aqHintTexPrev"></div>
           <label>Hint in words (optional)<input id="aqTip" placeholder="e.g. Convert dB to a ratio first"></label>
@@ -258,13 +260,17 @@
         <form id="formEquation" class="form" hidden>
           <input type="hidden" id="aeId">
           <label>Module<select id="aeModule"></select></label>
-          <label>Name of the equation<input id="aeTitle" required placeholder="e.g. Capacity of BEC"></label>
+          <p class="help" style="margin:6px 0 0">New equations appear in the students' Formula Sheet and can be used as hints. Type it in LaTeX, upload a photo of it, or describe it in words and press <b>Write it with AI</b>.</p>
+          <label>Name of the equation<input id="aeTitle" required placeholder="e.g. Capacity of binary erasure channel"></label>
           <label>Equation in LaTeX <span class="help">or upload a picture instead</span><textarea id="aeTex" rows="2" placeholder="C = 1-\alpha"></textarea></label>
           <div class="symbols" id="aeSymbols"></div>
           <div class="preview eq-prev" id="aeTexPrev"></div>
           <label>Picture of the equation (optional)<input type="file" id="aeImg" accept="image/*"></label>
           <div class="img-prev" id="aeImgPrev"></div>
+          <div class="ai-bar"><button class="btn ai" type="button" id="aiEq">Write it with AI</button>
+            <span class="help" id="aiEqMsg">Uses the name, your rough text or the photo to write clean LaTeX, a note and trigger words.</span></div>
           <label>Note (optional)<input id="aeNote" placeholder="When to use it, units…"></label>
+          <label>Trigger words <span class="help">(optional, comma separated) — if a question contains these, this equation is suggested as a hint</span><input id="aeKeys" placeholder="e.g. erasure, BEC"></label>
           <div class="row"><button class="btn" type="submit">Save equation</button><button class="btn ghost" type="button" id="aeReset">Clear form</button></div>
         </form>
       </div>
