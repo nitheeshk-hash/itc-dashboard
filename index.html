@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1e3a8a">
+<meta name="theme-color" content="#f7f3ec">
 <title>Information Theory & Coding — EC600C Study Dashboard</title>
 <meta name="description" content="Question bank, formula sheet with hints and calculators for EC600C Information Theory and Coding (S6 ECE).">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <script>window.ADMIN_MODE = /[?&]admin\b/.test(location.search); if (ADMIN_MODE) document.documentElement.classList.add("admin");</script>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231d4ed8'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='serif' font-style='italic'>H</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2324527a'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='serif' font-style='italic'>H</text></svg>">
 </head>
 <body>
 <header class="topbar">
@@ -23,70 +23,71 @@
     </div>
   </div>
   <nav class="tabs" id="tabs">
-    <button data-view="home"><span class="ic">🏠</span><span class="lb">Home</span></button>
-    <button data-view="add" class="admin-only"><span class="ic">✏️</span><span class="lb">Add & Publish</span></button>
-    <button data-view="dpp"><span class="ic">📅</span><span class="lb">Daily Practice</span><span class="count" id="dppCount" hidden></span></button>
-    <button data-view="questions"><span class="ic">📚</span><span class="lb">Question Bank</span></button>
-    <button data-view="formulas"><span class="ic">∑</span><span class="lb">Formulas</span></button>
-    <button data-view="tools"><span class="ic">🧮</span><span class="lb">Calculators</span></button>
-    <button data-view="overview" class="desk-only"><span class="ic">📖</span><span class="lb">Syllabus</span></button>
+    <button data-view="home"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg></span><span class="lb">Home</span></button>
+    <button data-view="add" class="admin-only"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 7l3 3"/></svg></span><span class="lb">Add & Publish</span></button>
+    <button data-view="dpp"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><span class="lb">Daily Practice</span><span class="count" id="dppCount" hidden></span></button>
+    <button data-view="questions"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg></span><span class="lb">Question Bank</span></button>
+    <button data-view="formulas"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5H7l6 7-6 7h10"/></svg></span><span class="lb">Formulas</span></button>
+    <button data-view="tools"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2"/></svg></span><span class="lb">Calculators</span></button>
+    <button data-view="overview" class="desk-only"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg></span><span class="lb">Syllabus</span></button>
   </nav>
 </header>
 
 <main>
   <!-- HOME / LANDING -->
   <section class="view" id="view-home">
-    <div class="hero-land">
-      <div class="hero-sym" aria-hidden="true">
-        <span style="top:12%;left:6%">H(X)</span><span style="top:62%;left:3%">∑ p log₂ p</span><span style="top:18%;right:8%">C = B log₂(1+S/N)</span>
-        <span style="top:70%;right:5%">⊕</span><span style="top:40%;right:30%">I(X;Y)</span><span style="top:80%;left:40%">G·Hᵀ = 0</span><span style="top:8%;left:45%">2ᵏ</span>
+    <div class="cover">
+      <div class="cover-text">
+        <p class="kicker">EC600C · Semester VI · B.Tech ECE · RSET</p>
+        <h1>Information Theory <span class="amp">&amp;</span> <span class="hl">Coding</span></h1>
+        <p class="lead">A quiet place to practise. Work each problem on paper first. The <b>hints</b> point you to the right equation, and a worked answer is there when you want to check.</p>
+        <p class="hello" id="hello"></p>
       </div>
-      <div class="hero-in">
-        <div class="hello" id="hello"></div>
-        <h1>Information Theory<br>&amp; Coding</h1>
-        <p class="sub">EC600C · S6 B.Tech ECE · RSET</p>
-        <p class="lead">Practise every day, get stuck less. Each problem comes with <b>💡 hint equations</b> and a worked answer.</p>
-      </div>
+      <figure class="cover-fig">
+        <svg class="shannon" viewBox="0 0 576 160" role="img" aria-label="Shannon's model: source, encoder, channel with noise, decoder, destination"><g class="ink"><path d="M9.4 68.9 Q54.5 67.1 99.1 69.6 Q98.1 95.0 96.5 120.8 Q52.6 120.2 8.8 121.0 Q7.3 94.1 10.9 69.9"/><path d="M122.2 69.7 Q167.5 67.0 212.1 69.3 Q210.4 93.8 209.4 122.0 Q165.0 121.8 121.4 119.6 Q120.7 93.6 121.1 67.6"/><path d="M240.6 69.8 Q283.4 68.8 328.9 69.4 Q330.4 95.6 327.2 121.2 Q284.1 122.7 239.7 119.3 Q240.0 93.8 240.2 69.3"/><path d="M356.9 70.0 Q400.5 69.0 447.8 70.2 Q448.7 94.4 446.6 121.3 Q402.3 121.4 358.1 121.4 Q356.4 95.5 357.1 69.1"/><path d="M476.5 71.6 Q521.0 67.8 564.6 70.5 Q564.0 94.9 562.9 119.8 Q518.6 122.4 473.8 119.2 Q474.2 96.2 475.2 68.3"/><path d="M101 95.0 Q109.6 93.8 118 95.0"/><path d="M111 90.5 L118 95.0 L111 99.5"/><path d="M213 95.0 Q225.1 93.7 236 95.0"/><path d="M229 90.5 L236 95.0 L229 99.5"/><path d="M331 95.0 Q342.1 92.8 354 95.0"/><path d="M347 90.5 L354 95.0 L347 99.5"/><path d="M449 95.0 Q460.2 93.8 472 95.0"/><path d="M465 90.5 L472 95.0 L465 99.5"/><path d="M284 20 Q284.9 39.8 284 65"/><path d="M279.5 58 L284 65 L288.5 58"/></g><text x="54.0" y="101" class="lbl">source</text><text x="54.0" y="144" class="sub">H(X)</text><text x="166.0" y="101" class="lbl">encoder</text><text x="166.0" y="144" class="sub">Huffman · block codes</text><text x="284.0" y="101" class="lbl">channel</text><text x="284.0" y="144" class="sub">C = max I(X;Y)</text><text x="402.0" y="101" class="lbl">decoder</text><text x="402.0" y="144" class="sub">syndrome · Viterbi</text><text x="520.0" y="101" class="lbl">destination</text><text x="284" y="14" class="sub">noise</text></svg>
+        <figcaption>Shannon's model of a communication system, 1948. Everything in this course lives somewhere in this picture.</figcaption>
+      </figure>
     </div>
 
     <div class="cta-grid">
       <button class="cta dpp-cta" data-go="dpp">
-        <div class="cta-top"><span class="cta-ic">📅</span><span class="pill" id="hDppPill"></span></div>
-        <h2>Daily Practice</h2>
+        <span class="cta-label">Set by your faculty</span>
+        <div class="cta-top"><h2>Daily Practice</h2><span class="pill" id="hDppPill"></span></div>
         <p id="hDppText"></p>
         <div class="cta-foot"><div class="mini-bar"><i id="hDppBar"></i></div><span id="hDppProg"></span></div>
-        <span class="cta-go">Start practising →</span>
+        <span class="cta-go">Start practising <span aria-hidden="true">→</span></span>
       </button>
       <button class="cta bank-cta" data-go="questions">
-        <div class="cta-top"><span class="cta-ic">📚</span><span class="pill" id="hBankPill"></span></div>
-        <h2>Question Bank</h2>
-        <p>Exam-style questions for all modules — Part A (3 marks) and Part B (long answers).</p>
+        <span class="cta-label">For exam preparation</span>
+        <div class="cta-top"><h2>Question Bank</h2><span class="pill" id="hBankPill"></span></div>
+        <p>Exam-style questions across all six modules: short Part A questions and long Part B problems, each with hints and worked answers.</p>
         <div class="cta-foot"><div class="mini-bar"><i id="hBankBar"></i></div><span id="hBankProg"></span></div>
-        <span class="cta-go">Browse questions →</span>
+        <span class="cta-go">Browse questions <span aria-hidden="true">→</span></span>
       </button>
     </div>
 
     <div class="quick-grid">
-      <button class="quick" data-go="formulas"><span>∑</span><b>Formula Sheet</b><small id="hEqCount"></small></button>
-      <button class="quick" data-go="tools"><span>🧮</span><b>Calculators</b><small>Huffman, capacity, codes</small></button>
-      <button class="quick" data-go="overview"><span>📖</span><b>Syllabus</b><small>Modules &amp; exam pattern</small></button>
+      <button class="quick" data-go="formulas"><b>Formula sheet</b><small id="hEqCount"></small></button>
+      <button class="quick" data-go="tools"><b>Calculators</b><small>Huffman, entropy, capacity, codes</small></button>
+      <button class="quick" data-go="overview"><b>Syllabus</b><small>Modules and exam pattern</small></button>
     </div>
 
     <h3 class="sec-title">Practise by module</h3>
     <div class="mod-tiles" id="hMods"></div>
 
     <div class="exam-strip">
-      <div><b>Part A</b><span>10 × 3 marks · answer all</span></div>
-      <div><b>Part B</b><span>5 × 14 marks · one per module</span></div>
-      <div><b>Modules 1–5</b><span>in the end-sem exam</span></div>
+      <div><b>Part A</b><span>10 questions × 3 marks, answer all</span></div>
+      <div><b>Part B</b><span>5 questions × 14 marks, one per module</span></div>
+      <div><b>End-sem</b><span>Modules 1–5 · Module 6 is the course project</span></div>
     </div>
   </section>
+
 
   <!-- OVERVIEW -->
   <section class="view" id="view-overview">
     <div class="hero">
       <h1>Syllabus & progress</h1>
-      <p>Pick a module to practise its questions. Every question has a <b>💡 Hints</b> button that shows the exact equations you need, and a worked answer to check yourself.</p>
+      <p>Pick a module to practise its questions. Every question has a <b>Hints</b> button that shows the exact equations you need, and a worked answer to check yourself.</p>
       <div class="stats" id="stats"></div>
     </div>
     <div class="module-grid" id="moduleGrid"></div>
@@ -109,7 +110,7 @@
         <select id="qPart"><option value="">Part A + B</option><option value="A">Part A (3 marks)</option><option value="B">Part B (long)</option></select>
         <select id="qType"><option value="">All types</option><option value="numerical">Numerical</option><option value="theory">Theory</option><option value="derivation">Derivation / proof</option></select>
         <label class="check"><input type="checkbox" id="qHideDone"> Hide done</label>
-        <button class="btn" id="qRandom">🎲 Random question</button>
+        <button class="btn" id="qRandom">Surprise me</button>
       </div>
       <div class="progress-line" id="qProgress"></div>
     </div>
@@ -119,7 +120,7 @@
   <!-- DAILY PRACTICE -->
   <section class="view" id="view-dpp">
     <div class="filters card">
-      <div class="dpp-intro"><b>📅 Daily Practice Problems</b> — fresh problems from your faculty. Try them yourself first; use 💡 Hints only if stuck.</div>
+      <div class="dpp-intro"><b>Daily Practice</b> — problems set by your faculty. Try each one yourself before opening the hints.</div>
       <div class="chips" id="dModuleChips"></div>
       <div class="filter-row">
         <input type="search" id="dSearch" placeholder="Search practice problems…">
@@ -136,7 +137,7 @@
       <div class="chips" id="fModuleChips"></div>
       <div class="filter-row">
         <input type="search" id="fSearch" placeholder="Search equations… (e.g. capacity, Kraft, syndrome)">
-        <button class="btn ghost" id="fPrint">🖨 Print formula sheet</button>
+        <button class="btn ghost" id="fPrint">Print formula sheet</button>
       </div>
     </div>
     <div id="fList"></div>
@@ -209,11 +210,11 @@
   <section class="view" id="view-add">
     <div class="card">
       <h2>Admin — add Daily Practice Problems, equations and pictures</h2>
-      <p class="help">Questions you add here appear in the students' <b>📅 Daily Practice</b> tab (the built-in Question Bank stays separate). Equations you add go into the Formula Sheet.</p>
+      <p class="help">Questions you add here appear in the students' <b>Daily Practice</b> tab (the built-in Question Bank stays separate). Equations you add go into the Formula Sheet.</p>
       <ol class="steps">
         <li>Fill the form below and press <b>Save</b>. It shows up in this dashboard on <b>your</b> computer straight away (marked “not published”).</li>
-        <li>Stuck on an answer? Press <b>✨ Solve with AI</b> — it reads the question (or its picture), writes a worked answer, a hint and picks the hint equations. Check it, edit if needed, then Save.</li>
-        <li>When you are ready, press <b>🚀 Publish now</b>. Students see it within about a minute.</li>
+        <li>Stuck on an answer? Press <b>Draft answer with AI</b> — it reads the question (or its picture), writes a worked answer, a hint and picks the hint equations. Check it, edit if needed, then Save.</li>
+        <li>When you are ready, press <b>Publish now</b>. Students see it within about a minute.</li>
         <li>The first time only, the page asks for a <b>publishing key</b> from GitHub and shows you how to make one (about 2 minutes).</li>
       </ol>
     </div>
@@ -239,7 +240,7 @@
           <div class="preview" id="aqTextPrev"></div>
           <label>Picture with the question (optional)<input type="file" id="aqImg" accept="image/*"></label>
           <div class="img-prev" id="aqImgPrev"></div>
-          <div class="ai-bar"><button class="btn ai" type="button" id="aiSolve">✨ Solve with AI</button>
+          <div class="ai-bar"><button class="btn ai" type="button" id="aiSolve">Draft answer with AI</button>
             <span class="help" id="aiMsg">Fills in the answer, hint and hint equations for you to check.</span></div>
           <label>Hint equations — tick the ones students need</label>
           <input type="search" id="aqHintSearch" placeholder="Filter equations…">
@@ -272,14 +273,14 @@
         <h3>Your content</h3>
         <div class="status" id="addStatus"></div>
         <div class="row">
-          <button class="btn" id="publishBtn">🚀 Publish now</button>
+          <button class="btn" id="publishBtn">Publish now</button>
           <button class="btn ghost" id="exportBtn" title="Manual fallback: download the file and upload it to GitHub yourself">⬇ Download backup</button>
           <button class="btn ghost" id="discardBtn">Discard unpublished changes</button>
         </div>
         <div id="myList"></div>
       </div>
       <div class="card">
-        <h3>✨ AI assistant settings</h3>
+        <h3>AI assistant settings</h3>
         <p class="help">Uses Claude (by Anthropic). Needs an Anthropic API key — about a few US cents per question solved. The key is kept only in this browser.</p>
         <div id="aiKeyState"></div>
       </div>

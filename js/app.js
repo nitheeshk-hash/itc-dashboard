@@ -103,10 +103,10 @@
   const SHORT = { 1: "Entropy & Source Coding", 2: "Channel Capacity", 3: "Linear Block Codes", 4: "Cyclic & Hamming Codes", 5: "Convolutional Codes", 6: "Advanced Topics" };
   function renderHome() {
     const h = new Date().getHours();
-    $("#hello").textContent = (h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening") + " 👋";
+    $("#hello").textContent = (h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening") + ".";
     const dpp = dppList(), tday = dpp.filter((q) => q.date === today()), dDone = dpp.filter((q) => DONE.has(q.id)).length;
     const dates = dpp.map((q) => q.date).filter(Boolean).sort();
-    if (tday.length) { $("#hDppPill").textContent = `🔥 ${tday.length} new today`; $("#hDppText").textContent = `${niceDate(today())} — today's problems are ready. Try them before checking the hints!`; }
+    if (tday.length) { $("#hDppPill").textContent = `${tday.length} new today`; $("#hDppText").textContent = `${niceDate(today())} — today's problems are ready. Try them before checking the hints!`; }
     else if (dpp.length) { $("#hDppPill").textContent = `${dpp.length} problem${dpp.length === 1 ? "" : "s"}`; $("#hDppText").textContent = dates.length ? `Latest set: ${niceDate(dates[dates.length - 1])}. Catch up on anything you missed.` : "Problems set by your faculty."; }
     else { $("#hDppPill").textContent = "Coming soon"; $("#hDppText").textContent = "Your faculty will post problems here regularly. Check back soon!"; }
     $("#hDppPill").classList.toggle("hot", !!tday.length);
@@ -119,7 +119,7 @@
     $("#hEqCount").textContent = `${ALL_EQ.length} key equations`;
     $("#hMods").innerHTML = MODULES.map((m) => {
       const qs = bank.filter((q) => q.m === m.n), d = qs.filter((q) => DONE.has(q.id)).length;
-      return `<button class="mtile" data-mod="${m.n}" style="--mc:${MC[m.n]}"><span class="mn">${m.n}</span><span class="mt"><b>${esc(SHORT[m.n])}</b><small>${qs.length} questions${d ? ` · ${d} done` : ""}</small></span><span class="mbar"><i style="width:${qs.length ? (100 * d) / qs.length : 0}%"></i></span></button>`;
+      return `<button class="mtile" data-mod="${m.n}" style="--mc:${MC[m.n]}"><span class="mn">0${m.n}</span><span class="mt"><b>${esc(SHORT[m.n])}</b><small>${qs.length} questions${d ? ` · ${d} done` : ""}</small></span><span class="mbar"><i style="width:${qs.length ? (100 * d) / qs.length : 0}%"></i></span></button>`;
     }).join("");
     $$("#hMods [data-mod]").forEach((b) => (b.onclick = () => { state.qMod = +b.dataset.mod; state.qEq = null; show("questions"); }));
   }
@@ -210,7 +210,7 @@
       <div class="q-text">${txt}</div>
       ${q.img ? `<img class="qimg" src="${q.img}" alt="question figure">` : ""}
       <div class="q-actions">
-        <button class="btn small" data-hint="${esc(q.id)}">💡 Hints & equations</button>
+        <button class="btn small" data-hint="${esc(q.id)}">Hints</button>
         ${q.ans || q.ansImg ? `<button class="btn small ghost" data-ans="${esc(q.id)}">Show answer</button>` : ""}
         <span class="spacer"></span>
         <label class="check"><input type="checkbox" data-done="${esc(q.id)}" ${DONE.has(q.id) ? "checked" : ""}> Done</label>
@@ -264,7 +264,7 @@
   const findQ = (id) => ALL_Q.find((q) => q.id === id);
   function toggleHint(id, btn) {
     const slot = $(".slot-hint", btn.closest(".q"));
-    if (slot.innerHTML) { slot.innerHTML = ""; btn.textContent = "💡 Hints & equations"; return; }
+    if (slot.innerHTML) { slot.innerHTML = ""; btn.textContent = "Hints"; return; }
     const q = findQ(id);
     const eqs = (q.hints || []).map((h) => EQ[h]).filter(Boolean);
     const extra = (q.hintTex || []).filter(Boolean).map((t, i) => ({ id: `x${i}`, m: q.m, title: "Hint equation", tex: t }));
@@ -550,7 +550,7 @@
       (pending ? `<b style="color:var(--warn)">${pending} change(s) not yet published</b> — press <b>Publish now</b>.` : `<b style="color:var(--ok)">Everything is published.</b>`) +
       (token() ? ` <span class="help">· Publishing key saved on this computer (<a href="#" id="forgetKey">remove</a>)</span>` : "");
     if ($("#forgetKey")) $("#forgetKey").onclick = (e) => { e.preventDefault(); localStorage.removeItem("itc-gh-key"); toast("Publishing key removed from this computer"); renderMyList(); };
-    const row = (it, label) => `<div class="my-item"><div class="txt"><span class="badge mod" style="--mc:${MC[it.m]}">M${it.m}</span> <span class="badge">${label}</span>${it.date ? ` <span class="badge">📅 ${esc(niceDate(it.date))}</span>` : ""}
+    const row = (it, label) => `<div class="my-item"><div class="txt"><span class="badge mod" style="--mc:${MC[it.m]}">M${it.m}</span> <span class="badge">${label}</span>${it.date ? ` <span class="badge">${esc(niceDate(it.date))}</span>` : ""}
         <span class="badge ${it.draft ? "draft" : "mine"}">${it.status === "published" ? "published" : it.status === "edited" ? "edited — not published" : "new — not published"}</span>
         <div style="margin-top:4px">${it.q !== undefined ? userText((it.q || "(picture)").slice(0, 160)) : esc(it.title)}</div></div>
         <div class="btns"><button class="btn small ghost" data-edit="${esc(it.id)}">Edit</button><button class="btn small danger" data-del="${esc(it.id)}">Delete</button></div></div>`;
@@ -662,7 +662,7 @@
       else if (e.status === 409 || e.status === 422) modal(`<h2>Please try again</h2><p>Someone else published at the same moment. Press <b>Publish now</b> again.</p>`);
       else if (e.status === 403 || e.status === 404) modal(`<h2>Not allowed</h2><p>The publishing key doesn't have permission to change the website. Make a new key with <b>Contents: Read and write</b> on <b>itc-dashboard</b>.</p><p class="help">${esc(e.message)}</p>`);
       else modal(`<h2>Could not publish</h2><p>Check your internet connection and try again. Your work is still saved on this computer.</p><p class="help">${esc(e.message)}</p>`);
-    } finally { publishing = false; btn.disabled = false; btn.textContent = "🚀 Publish now"; }
+    } finally { publishing = false; btn.disabled = false; btn.textContent = "Publish now"; }
   }
   $("#publishBtn").onclick = publishNow;
 
@@ -688,7 +688,7 @@
     const text = $("#aqText").value.trim(), img = imgs.aqImg;
     if (!text && !img) { toast("Type the question or add its picture first"); return; }
     const btn = $("#aiSolve"), msg = $("#aiMsg");
-    btn.disabled = true; btn.textContent = "✨ Thinking…"; msg.textContent = "This can take up to a minute for long questions.";
+    btn.disabled = true; btn.textContent = "Thinking…"; msg.textContent = "This can take up to a minute for long questions.";
     try {
       const Anthropic = await loadSdk();
       const client = new Anthropic({ apiKey: aiKey(), dangerouslyAllowBrowser: true });
@@ -757,7 +757,7 @@
         st === 429 ? "Too many requests just now — wait a minute and try again." :
         st === 400 && /credit|balance/i.test(e.message) ? "Your Anthropic account has no credit — add some under Billing." :
         "AI failed: " + (e.message || e))}</span>`;
-    } finally { btn.disabled = false; btn.textContent = "✨ Solve with AI"; }
+    } finally { btn.disabled = false; btn.textContent = "Draft answer with AI"; }
   }
   $("#aiSolve").onclick = aiSolve;
 
