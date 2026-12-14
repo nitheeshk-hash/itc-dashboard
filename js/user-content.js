@@ -35,8 +35,26 @@ window.USER_CONTENT = {
    "img": "",
    "ansImg": "",
    "date": "2026-12-14"
+  },
+  {
+   "id": "u-mxnakncv2bf",
+   "m": 1,
+   "part": "A",
+   "marks": 3,
+   "type": "numerical",
+   "q": "Calculate the entropy rate of a conventional telegraph source with dash twice as long as a dot and half as probable. The dot lasts for 0.2ms and the same interval exists for the pause between the symbols.",
+   "hints": [
+    "entropy",
+    "binent"
+   ],
+   "hintTex": [],
+   "tip": "",
+   "ans": "",
+   "img": "",
+   "ansImg": "",
+   "date": "2026-12-14"
   }
  ],
  "equations": [],
- "updated": 1797253865439
+ "updated": 1797253912259
 };
