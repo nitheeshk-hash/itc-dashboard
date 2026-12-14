@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e3a8a">
 <title>Information Theory & Coding — EC600C Study Dashboard</title>
 <meta name="description" content="Question bank, formula sheet with hints and calculators for EC600C Information Theory and Coding (S6 ECE).">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
@@ -22,16 +23,65 @@
     </div>
   </div>
   <nav class="tabs" id="tabs">
-    <button data-view="add" class="admin-only">✏️ Add & Publish</button>
-    <button data-view="questions">Question Bank</button>
-    <button data-view="dpp">📅 Daily Practice <span class="count" id="dppCount" hidden></span></button>
-    <button data-view="formulas">Formula Sheet</button>
-    <button data-view="tools">Calculators</button>
-    <button data-view="overview">Syllabus</button>
+    <button data-view="home"><span class="ic">🏠</span><span class="lb">Home</span></button>
+    <button data-view="add" class="admin-only"><span class="ic">✏️</span><span class="lb">Add & Publish</span></button>
+    <button data-view="dpp"><span class="ic">📅</span><span class="lb">Daily Practice</span><span class="count" id="dppCount" hidden></span></button>
+    <button data-view="questions"><span class="ic">📚</span><span class="lb">Question Bank</span></button>
+    <button data-view="formulas"><span class="ic">∑</span><span class="lb">Formulas</span></button>
+    <button data-view="tools"><span class="ic">🧮</span><span class="lb">Calculators</span></button>
+    <button data-view="overview" class="desk-only"><span class="ic">📖</span><span class="lb">Syllabus</span></button>
   </nav>
 </header>
 
 <main>
+  <!-- HOME / LANDING -->
+  <section class="view" id="view-home">
+    <div class="hero-land">
+      <div class="hero-sym" aria-hidden="true">
+        <span style="top:12%;left:6%">H(X)</span><span style="top:62%;left:3%">∑ p log₂ p</span><span style="top:18%;right:8%">C = B log₂(1+S/N)</span>
+        <span style="top:70%;right:5%">⊕</span><span style="top:40%;right:30%">I(X;Y)</span><span style="top:80%;left:40%">G·Hᵀ = 0</span><span style="top:8%;left:45%">2ᵏ</span>
+      </div>
+      <div class="hero-in">
+        <div class="hello" id="hello"></div>
+        <h1>Information Theory<br>&amp; Coding</h1>
+        <p class="sub">EC600C · S6 B.Tech ECE · RSET</p>
+        <p class="lead">Practise every day, get stuck less. Each problem comes with <b>💡 hint equations</b> and a worked answer.</p>
+      </div>
+    </div>
+
+    <div class="cta-grid">
+      <button class="cta dpp-cta" data-go="dpp">
+        <div class="cta-top"><span class="cta-ic">📅</span><span class="pill" id="hDppPill"></span></div>
+        <h2>Daily Practice</h2>
+        <p id="hDppText"></p>
+        <div class="cta-foot"><div class="mini-bar"><i id="hDppBar"></i></div><span id="hDppProg"></span></div>
+        <span class="cta-go">Start practising →</span>
+      </button>
+      <button class="cta bank-cta" data-go="questions">
+        <div class="cta-top"><span class="cta-ic">📚</span><span class="pill" id="hBankPill"></span></div>
+        <h2>Question Bank</h2>
+        <p>Exam-style questions for all modules — Part A (3 marks) and Part B (long answers).</p>
+        <div class="cta-foot"><div class="mini-bar"><i id="hBankBar"></i></div><span id="hBankProg"></span></div>
+        <span class="cta-go">Browse questions →</span>
+      </button>
+    </div>
+
+    <div class="quick-grid">
+      <button class="quick" data-go="formulas"><span>∑</span><b>Formula Sheet</b><small id="hEqCount"></small></button>
+      <button class="quick" data-go="tools"><span>🧮</span><b>Calculators</b><small>Huffman, capacity, codes</small></button>
+      <button class="quick" data-go="overview"><span>📖</span><b>Syllabus</b><small>Modules &amp; exam pattern</small></button>
+    </div>
+
+    <h3 class="sec-title">Practise by module</h3>
+    <div class="mod-tiles" id="hMods"></div>
+
+    <div class="exam-strip">
+      <div><b>Part A</b><span>10 × 3 marks · answer all</span></div>
+      <div><b>Part B</b><span>5 × 14 marks · one per module</span></div>
+      <div><b>Modules 1–5</b><span>in the end-sem exam</span></div>
+    </div>
+  </section>
+
   <!-- OVERVIEW -->
   <section class="view" id="view-overview">
     <div class="hero">

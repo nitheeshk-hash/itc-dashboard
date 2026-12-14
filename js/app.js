@@ -83,10 +83,10 @@
 
   /* ---------------- state & navigation ---------------- */
   const state = { view: "questions", qMod: 0, fMod: 0, dMod: 0, qEq: null };
-  $("#courseName").textContent = `${COURSE.code} · ${COURSE.name}`;
+  $("#courseName").innerHTML = `<span class="cc">${esc(COURSE.code)} · </span>${esc(COURSE.name)}`;
   $("#courseMeta").textContent = `${COURSE.sem} · ${COURSE.credits}`;
 
-  const DEFAULT_VIEW = window.ADMIN_MODE ? "add" : "questions";
+  const DEFAULT_VIEW = window.ADMIN_MODE ? "add" : "home";
   function show(view) {
     if (view === "add" && !window.ADMIN_MODE) view = "questions";
     state.view = view;
@@ -94,10 +94,37 @@
     $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
     if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
     updateDppCount();
-    ({ overview: renderOverview, questions: renderQuestions, dpp: renderDpp, formulas: renderFormulas, add: renderAdd }[view] || (() => {}))();
+    ({ home: renderHome, overview: renderOverview, questions: renderQuestions, dpp: renderDpp, formulas: renderFormulas, add: renderAdd }[view] || (() => {}))();
     window.scrollTo(0, 0);
   }
   $$("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.view)));
+
+  /* ---------------- home (landing) ---------------- */
+  const SHORT = { 1: "Entropy & Source Coding", 2: "Channel Capacity", 3: "Linear Block Codes", 4: "Cyclic & Hamming Codes", 5: "Convolutional Codes", 6: "Advanced Topics" };
+  function renderHome() {
+    const h = new Date().getHours();
+    $("#hello").textContent = (h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening") + " 👋";
+    const dpp = dppList(), tday = dpp.filter((q) => q.date === today()), dDone = dpp.filter((q) => DONE.has(q.id)).length;
+    const dates = dpp.map((q) => q.date).filter(Boolean).sort();
+    if (tday.length) { $("#hDppPill").textContent = `🔥 ${tday.length} new today`; $("#hDppText").textContent = `${niceDate(today())} — today's problems are ready. Try them before checking the hints!`; }
+    else if (dpp.length) { $("#hDppPill").textContent = `${dpp.length} problem${dpp.length === 1 ? "" : "s"}`; $("#hDppText").textContent = dates.length ? `Latest set: ${niceDate(dates[dates.length - 1])}. Catch up on anything you missed.` : "Problems set by your faculty."; }
+    else { $("#hDppPill").textContent = "Coming soon"; $("#hDppText").textContent = "Your faculty will post problems here regularly. Check back soon!"; }
+    $("#hDppPill").classList.toggle("hot", !!tday.length);
+    $("#hDppBar").style.width = (dpp.length ? (100 * dDone) / dpp.length : 0) + "%";
+    $("#hDppProg").textContent = dpp.length ? `${dDone}/${dpp.length} done` : "";
+    const bank = ALL_Q.filter((q) => !q.mine), bDone = bank.filter((q) => DONE.has(q.id)).length;
+    $("#hBankPill").textContent = `${bank.length} questions`;
+    $("#hBankBar").style.width = (bank.length ? (100 * bDone) / bank.length : 0) + "%";
+    $("#hBankProg").textContent = `${bDone}/${bank.length} done`;
+    $("#hEqCount").textContent = `${ALL_EQ.length} key equations`;
+    $("#hMods").innerHTML = MODULES.map((m) => {
+      const qs = bank.filter((q) => q.m === m.n), d = qs.filter((q) => DONE.has(q.id)).length;
+      return `<button class="mtile" data-mod="${m.n}" style="--mc:${MC[m.n]}"><span class="mn">${m.n}</span><span class="mt"><b>${esc(SHORT[m.n])}</b><small>${qs.length} questions${d ? ` · ${d} done` : ""}</small></span><span class="mbar"><i style="width:${qs.length ? (100 * d) / qs.length : 0}%"></i></span></button>`;
+    }).join("");
+    $$("#hMods [data-mod]").forEach((b) => (b.onclick = () => { state.qMod = +b.dataset.mod; state.qEq = null; show("questions"); }));
+  }
+  $$("[data-go]").forEach((b) => (b.onclick = () => show(b.dataset.go)));
+  $(".brand").onclick = () => show(window.ADMIN_MODE ? "add" : "home");
 
   /* ---------------- overview ---------------- */
   function renderOverview() {
@@ -740,7 +767,7 @@
   };
 
   /* ---------------- start ---------------- */
-  const start = () => show(["overview", "questions", "dpp", "formulas", "tools", "add"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
+  const start = () => show(["home", "overview", "questions", "dpp", "formulas", "tools", "add"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
   window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (v && v !== state.view) show(v); });
   if (window.katex) start(); else window.addEventListener("load", start);
 })();
