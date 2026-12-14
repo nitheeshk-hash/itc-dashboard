@@ -1074,7 +1074,11 @@
     try { await FB.fs.getDocs(FB.fs.query(FB.fs.collection(FB.db, "students"), FB.fs.limit(1))); FB.teacher = true; } catch {}
     document.documentElement.classList.toggle("teacher", FB.teacher);
     // a different person on this phone: start from a clean slate
-    if (load("itc-uid", null) !== u.uid) { PROG = NEWPROG(); DONE = new Set(); save("itc-uid", u.uid); }
+    // first sign-in on this phone: keep what was practised before and carry it into the account.
+    // a different person signing in on a shared phone: start from a clean slate.
+    const prevUid = load("itc-uid", null);
+    if (prevUid && prevUid !== u.uid) { PROG = NEWPROG(); DONE = new Set(); save("itc-progress", PROG); saveDone(); }
+    save("itc-uid", u.uid);
     let snap = null, offline = false;
     try { snap = await FB.fs.getDoc(FB.fs.doc(FB.db, "students", u.uid)); } catch (e) { console.error(e); offline = true; }
     const r = snap && snap.exists() ? snap.data() : null;
