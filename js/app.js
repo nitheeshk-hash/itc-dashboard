@@ -35,7 +35,10 @@
   $("#modal").onclick = (e) => { if (e.target.id === "modal") $("#modal").hidden = true; };
 
   /* ---------------- content model ---------------- */
-  const PUB = Object.assign({ questions: [], equations: [] }, window.USER_CONTENT || {});
+  let PUB = Object.assign({ questions: [], equations: [], updated: 0 }, window.USER_CONTENT || {});
+  // right after "Publish now", GitHub Pages needs ~1 min to rebuild: show this browser's freshly published copy meanwhile
+  const PENDING = load("itc-pending-pub", null);
+  if (PENDING && PENDING.updated > (PUB.updated || 0)) PUB = PENDING; else localStorage.removeItem("itc-pending-pub");
   let LOCAL = load("itc-local", { items: {}, deleted: [] });
   const strip = (o) => { const c = { ...o }; delete c.kind; delete c.draft; delete c.mine; delete c.status; return c; };
 
@@ -80,7 +83,6 @@
   const state = { view: "overview", qMod: 0, fMod: 0, qEq: null };
   $("#courseName").textContent = `${COURSE.code} · ${COURSE.name}`;
   $("#courseMeta").textContent = `${COURSE.sem} · ${COURSE.credits}`;
-  $("#uploadLink").href = `https://github.com/${REPO}/upload/main/js`;
 
   function show(view) {
     state.view = view;
@@ -486,7 +488,9 @@
   function renderMyList() {
     const qs = userItems("question"), es = userItems("equation"), pending = Object.keys(LOCAL.items).length + LOCAL.deleted.length;
     $("#addStatus").innerHTML = `${qs.length} question(s), ${es.length} equation(s) added by you. ` +
-      (pending ? `<b style="color:var(--warn)">${pending} change(s) not yet published</b> — download the file and upload it to GitHub.` : `<b style="color:var(--ok)">Everything is published.</b>`);
+      (pending ? `<b style="color:var(--warn)">${pending} change(s) not yet published</b> — press <b>Publish now</b>.` : `<b style="color:var(--ok)">Everything is published.</b>`) +
+      (token() ? ` <span class="help">· Publishing key saved on this computer (<a href="#" id="forgetKey">remove</a>)</span>` : "");
+    if ($("#forgetKey")) $("#forgetKey").onclick = (e) => { e.preventDefault(); localStorage.removeItem("itc-gh-key"); toast("Publishing key removed from this computer"); renderMyList(); };
     const row = (it, label) => `<div class="my-item"><div class="txt"><span class="badge mod" style="--mc:${MC[it.m]}">M${it.m}</span> <span class="badge">${label}</span>
         <span class="badge ${it.draft ? "draft" : "mine"}">${it.status === "published" ? "published" : it.status === "edited" ? "edited — not published" : "new — not published"}</span>
         <div style="margin-top:4px">${it.q !== undefined ? userText((it.q || "(picture)").slice(0, 160)) : esc(it.title)}</div></div>
@@ -512,6 +516,97 @@
       <li>Wait about a minute, then reload this dashboard. Your items will change from “not published” to “added by faculty”.</li></ol>
       ${mb > 20 ? `<p class="err">The file is large (GitHub's limit is 25 MB). Use smaller pictures or crop them.</p>` : ""}`);
   };
+  /* ---------- publish directly to GitHub from the portal ---------- */
+  const token = () => localStorage.getItem("itc-gh-key") || "";
+  const API = `https://api.github.com/repos/${REPO}`;
+  const b64 = (s) => { const by = new TextEncoder().encode(s); let bin = ""; for (let i = 0; i < by.length; i += 0x8000) bin += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000)); return btoa(bin); };
+  async function gh(path, opts = {}, raw = false) {
+    const r = await fetch(API + path, {
+      method: opts.method || "GET", cache: "no-store", body: opts.body ? JSON.stringify(opts.body) : undefined,
+      headers: { Authorization: "Bearer " + (opts.key || token()), Accept: raw ? "application/vnd.github.raw" : "application/vnd.github+json" },
+    });
+    if (r.status === 404 && !opts.body) return null;
+    if (!r.ok) { const e = new Error((await r.json().catch(() => ({}))).message || "HTTP " + r.status); e.status = r.status; throw e; }
+    return raw ? r.text() : r.json();
+  }
+  function askKey(then) {
+    modal(`<h2>Connect this computer to the website (one time)</h2>
+      <p>To publish straight from here, the dashboard needs a <b>publishing key</b> from GitHub. You make it once; it stays saved in this browser only.</p>
+      <ol class="steps">
+        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → new access token</a> (sign in if asked).</li>
+        <li><b>Token name:</b> ITC dashboard · <b>Expiration:</b> pick a date after the semester ends.</li>
+        <li><b>Repository access:</b> choose <i>Only select repositories</i> → <b>itc-dashboard</b>.</li>
+        <li><b>Permissions:</b> click <i>Add permissions</i> → <b>Contents</b> → set it to <b>Read and write</b>.</li>
+        <li>Press <b>Generate token</b>, copy the long code (starts with <code>github_pat_</code>) and paste it here:</li>
+      </ol>
+      <input id="keyIn" type="password" placeholder="github_pat_…" autocomplete="off">
+      <div class="row" style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="keySave">Save key & publish</button></div>
+      <p class="help">Only use this on your own computer. Anyone using this browser could publish with it — you can remove it any time from the Add Content tab.</p>
+      <div id="keyMsg"></div>`);
+    $("#keySave").onclick = async () => {
+      const k = $("#keyIn").value.trim(); if (!k) return;
+      $("#keyMsg").innerHTML = "Checking…";
+      try {
+        const repo = await gh("", { key: k });
+        if (!repo || !repo.permissions || !repo.permissions.push) throw new Error("This key cannot change the itc-dashboard repository. Check step 3 and 4.");
+        localStorage.setItem("itc-gh-key", k); $("#modal").hidden = true; then();
+      } catch (e) { $("#keyMsg").innerHTML = `<p class="err">${esc(e.status === 401 ? "GitHub did not accept that key — copy it again." : e.message)}</p>`; }
+    };
+  }
+  let publishing = false;
+  async function publishNow() {
+    if (publishing) return;
+    const changes = Object.keys(LOCAL.items).length + LOCAL.deleted.length;
+    if (!changes) { toast("Nothing new to publish"); return; }
+    if (!token()) { askKey(publishNow); return; }
+    publishing = true; const btn = $("#publishBtn"); btn.disabled = true; btn.textContent = "Publishing…";
+    try {
+      // 1. read the current file on GitHub (another faculty member may have published since)
+      const meta = await gh("/contents/js/user-content.js");
+      const text = meta ? await gh("/contents/js/user-content.js", {}, true) : "";
+      const m = text.match(/=\s*(\{[\s\S]*\})\s*;?\s*$/);
+      const remote = Object.assign({ questions: [], equations: [] }, m ? JSON.parse(m[1]) : {});
+      // 2. upload new pictures as image files
+      const shown = {};
+      for (const it of Object.values(LOCAL.items)) {
+        for (const fld of ["img", "ansImg"]) {
+          const v = it[fld];
+          if (!v || !v.startsWith("data:")) continue;
+          const ext = (v.match(/^data:image\/(\w+)/) || [, "jpg"])[1].replace("jpeg", "jpg");
+          const path = `images/${it.id}-${fld}-${Date.now().toString(36)}.${ext}`;
+          btn.textContent = "Uploading picture…";
+          await gh("/contents/" + path, { method: "PUT", body: { message: "Add picture for " + it.id, content: v.split(",")[1] } });
+          shown[path] = v; it[fld] = path;
+        }
+      }
+      // 3. apply this computer's changes on top of what's on GitHub
+      const del = new Set(LOCAL.deleted);
+      remote.questions = remote.questions.filter((q) => !del.has(q.id));
+      remote.equations = remote.equations.filter((e) => !del.has(e.id));
+      for (const it of Object.values(LOCAL.items)) {
+        const list = it.kind === "question" ? remote.questions : remote.equations, clean = strip(it), i = list.findIndex((x) => x.id === it.id);
+        i >= 0 ? (list[i] = clean) : list.push(clean);
+      }
+      remote.updated = Date.now();
+      const js = "/* Faculty-added content for the EC600C dashboard — written by the 'Add Content' page. */\nwindow.USER_CONTENT = " + JSON.stringify(remote, null, 1) + ";\n";
+      btn.textContent = "Saving…";
+      await gh("/contents/js/user-content.js", { method: "PUT", body: { message: `Faculty update: ${changes} change(s) from the dashboard`, content: b64(js), sha: meta ? meta.sha : undefined } });
+      // 4. show it here immediately (pictures from memory until the site rebuilds)
+      const display = JSON.parse(JSON.stringify(remote));
+      display.questions.concat(display.equations).forEach((x) => ["img", "ansImg"].forEach((f) => { if (shown[x[f]]) x[f] = shown[x[f]]; }));
+      try { save("itc-pending-pub", display); } catch { /* storage full: fine, site catches up in a minute */ }
+      PUB = display; LOCAL = { items: {}, deleted: [] }; save("itc-local", LOCAL); rebuild(); renderAdd();
+      modal(`<h2>Published ✓</h2><p>${changes} change(s) saved to the website. Students will see them in about a minute (they may need to refresh the page).</p>`);
+    } catch (e) {
+      save("itc-local", LOCAL);
+      if (e.status === 401) { localStorage.removeItem("itc-gh-key"); askKey(publishNow); toast("Publishing key expired or invalid — please add a new one"); }
+      else if (e.status === 409 || e.status === 422) modal(`<h2>Please try again</h2><p>Someone else published at the same moment. Press <b>Publish now</b> again.</p>`);
+      else if (e.status === 403 || e.status === 404) modal(`<h2>Not allowed</h2><p>The publishing key doesn't have permission to change the website. Make a new key with <b>Contents: Read and write</b> on <b>itc-dashboard</b>.</p><p class="help">${esc(e.message)}</p>`);
+      else modal(`<h2>Could not publish</h2><p>Check your internet connection and try again. Your work is still saved on this computer.</p><p class="help">${esc(e.message)}</p>`);
+    } finally { publishing = false; btn.disabled = false; btn.textContent = "🚀 Publish now"; }
+  }
+  $("#publishBtn").onclick = publishNow;
+
   $("#discardBtn").onclick = () => {
     if (!confirm("Throw away everything that is not yet published?")) return;
     LOCAL = { items: {}, deleted: [] }; save("itc-local", LOCAL); rebuild(); renderAdd();

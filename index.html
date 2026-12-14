@@ -145,8 +145,8 @@
       <h2>Add your own questions, equations and pictures</h2>
       <ol class="steps">
         <li>Fill the form below and press <b>Save</b>. It shows up in this dashboard on <b>your</b> computer straight away (marked “not published”).</li>
-        <li>When you are done, press <b>⬇ Download file for website</b>. You get a file called <code>user-content.js</code>.</li>
-        <li>Open <a id="uploadLink" target="_blank" rel="noopener">the upload page on GitHub</a>, drag that file in, and press <b>Commit changes</b>. Students see it within about a minute.</li>
+        <li>When you are ready, press <b>🚀 Publish now</b>. Students see it within about a minute.</li>
+        <li>The first time only, the page asks for a <b>publishing key</b> from GitHub and shows you how to make one (about 2 minutes).</li>
       </ol>
     </div>
 
@@ -201,7 +201,8 @@
         <h3>Your content</h3>
         <div class="status" id="addStatus"></div>
         <div class="row">
-          <button class="btn" id="exportBtn">⬇ Download file for website</button>
+          <button class="btn" id="publishBtn">🚀 Publish now</button>
+          <button class="btn ghost" id="exportBtn" title="Manual fallback: download the file and upload it to GitHub yourself">⬇ Download backup</button>
           <button class="btn ghost" id="discardBtn">Discard unpublished changes</button>
         </div>
         <div id="myList"></div>
@@ -217,7 +218,7 @@
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="js/data.js"></script>
-<script src="js/user-content.js"></script>
+<script>document.write('<script src="js/user-content.js?v=' + Date.now() + '"><\/script>');</script>
 <script src="js/app.js"></script>
 </body>
 </html>
