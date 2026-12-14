@@ -17,8 +17,26 @@ window.USER_CONTENT = {
    "ans": "",
    "img": "",
    "ansImg": ""
+  },
+  {
+   "id": "u-mxnajkqbcpv",
+   "m": 1,
+   "part": "A",
+   "marks": 3,
+   "type": "numerical",
+   "q": "An analog signal is band limited to B Hz, sampled at the Nyquist rate, and the samples are quantized into 4-levels. The quantization levels Q1, Q2, Q3, and Q4 (messages) are assumed independent and occur with probs.",
+   "hints": [
+    "entropy",
+    "inforate"
+   ],
+   "hintTex": [],
+   "tip": "",
+   "ans": "",
+   "img": "",
+   "ansImg": "",
+   "date": "2026-12-14"
   }
  ],
  "equations": [],
- "updated": 1797253322188
+ "updated": 1797253865439
 };
