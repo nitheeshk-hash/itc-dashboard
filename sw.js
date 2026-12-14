@@ -1,6 +1,6 @@
 /* Offline support. Own files: network first (always fresh when online), saved copy when offline.
    Fonts & maths library from CDNs: saved copy first (they never change). */
-const CACHE = "itc-v1";
+const CACHE = "itc-v2";
 const SHELL = ["./", "index.html", "css/style.css", "js/data.js", "js/app.js", "js/user-content.js", "manifest.webmanifest", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -10,7 +10,7 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-const CDN = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
+const CDN = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs)\//;
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
