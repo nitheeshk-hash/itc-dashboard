@@ -107,7 +107,7 @@
   const DEFAULT_VIEW = window.ADMIN_MODE ? "add" : "home";
   function show(view) {
     if (view === "add" && !window.ADMIN_MODE) view = "questions";
-    state.view = view;
+    state.view = view; document.body.dataset.view = view;
     $$(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + view));
     $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
     if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
@@ -117,32 +117,134 @@
   }
   $$("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.view)));
 
+  /* ---------------- streaks & points (saved on this device) ---------------- */
+  let PROG = load("itc-progress", { streak: 0, last: "", xp: 0, day: "", dayCount: 0, review: [] });
+  const GOAL = 5;
+  const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString("en-CA"); };
+  const streakNow = () => (PROG.last === today() || PROG.last === yesterday() ? PROG.streak : 0);
+  const todayCount = () => (PROG.day === today() ? PROG.dayCount : 0);
+  function record(id, got) {
+    const t = today();
+    if (PROG.last !== t) { PROG.streak = PROG.last === yesterday() ? PROG.streak + 1 : 1; PROG.last = t; }
+    if (PROG.day !== t) { PROG.day = t; PROG.dayCount = 0; }
+    PROG.dayCount++;
+    PROG.xp += got ? 10 : 3;
+    PROG.review = PROG.review.filter((r) => r !== id);
+    if (got) DONE.add(id); else { PROG.review.push(id); DONE.delete(id); }
+    saveDone(); save("itc-progress", PROG);
+  }
+
   /* ---------------- home (landing) ---------------- */
   const SHORT = { 1: "Entropy & Source Coding", 2: "Channel Capacity", 3: "Linear Block Codes", 4: "Cyclic & Hamming Codes", 5: "Convolutional Codes", 6: "Advanced Topics" };
+  const notDoneFirst = (list) => list.filter((q) => !DONE.has(q.id)).concat(list.filter((q) => DONE.has(q.id)));
   function renderHome() {
     const h = new Date().getHours();
-    $("#hello").textContent = (h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening") + ".";
-    const dpp = dppList(), tday = dpp.filter((q) => q.date === today()), dDone = dpp.filter((q) => DONE.has(q.id)).length;
-    const dates = dpp.map((q) => q.date).filter(Boolean).sort();
-    if (tday.length) { $("#hDppPill").textContent = `${tday.length} new today`; $("#hDppText").textContent = `${niceDate(today())} — today's problems are ready. Try them before checking the hints!`; }
-    else if (dpp.length) { $("#hDppPill").textContent = `${dpp.length} problem${dpp.length === 1 ? "" : "s"}`; $("#hDppText").textContent = dates.length ? `Latest set: ${niceDate(dates[dates.length - 1])}. Catch up on anything you missed.` : "Problems set by your faculty."; }
-    else { $("#hDppPill").textContent = "Coming soon"; $("#hDppText").textContent = "Your faculty will post problems here regularly. Check back soon!"; }
-    $("#hDppPill").classList.toggle("hot", !!tday.length);
-    $("#hDppBar").style.width = (dpp.length ? (100 * dDone) / dpp.length : 0) + "%";
-    $("#hDppProg").textContent = dpp.length ? `${dDone}/${dpp.length} done` : "";
-    const bank = ALL_Q.filter((q) => !q.mine), bDone = bank.filter((q) => DONE.has(q.id)).length;
-    $("#hBankPill").textContent = `${bank.length} questions`;
-    $("#hBankBar").style.width = (bank.length ? (100 * bDone) / bank.length : 0) + "%";
-    $("#hBankProg").textContent = `${bDone}/${bank.length} done`;
-    $("#hEqCount").textContent = `${ALL_EQ.length} key equations`;
+    $("#hello").textContent = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+    $("#hStreak").textContent = streakNow(); $("#hXp").textContent = PROG.xp;
+    $("#hStreakBox").classList.toggle("lit", PROG.last === today());
+    const c = Math.min(todayCount(), GOAL), circ = 2 * Math.PI * 29;
+    $("#hGoalRing").style.strokeDasharray = circ; $("#hGoalRing").style.strokeDashoffset = circ * (1 - c / GOAL);
+    $("#hGoalTxt").textContent = `${todayCount()}/${GOAL}`;
+
+    const dpp = dppList(), tday = dpp.filter((q) => q.date === today());
+    const last = dpp.map((q) => q.date || "").sort().pop();
+    const set = tday.length ? tday : dpp.filter((q) => (q.date || "") === last);
+    const pending = set.filter((q) => !DONE.has(q.id)), started = set.length - pending.length;
+    $("#hDppDate").textContent = tday.length ? `Today · ${niceDate(today())}` : dpp.length ? (last ? `Latest · ${niceDate(last)}` : "From your faculty") : "Coming soon";
+    $("#hDppText").textContent = tday.length ? `${tday.length} problem${tday.length > 1 ? "s" : ""} set for today` : dpp.length ? "No new set today. Catch up on the latest one." : "Your faculty will post problems here.";
+    $("#hDppDots").innerHTML = set.map((q) => `<i class="${DONE.has(q.id) ? "d" : ""}"></i>`).join("");
+    const go = $("#hDppGo");
+    go.hidden = !set.length;
+    go.textContent = pending.length ? `▶ ${started ? "Continue" : "Start"} · ${pending.length} left` : "✓ All done · practise again";
+    go.onclick = () => startSession(pending.length ? pending : set, "Daily Practice");
+
+    const rv = PROG.review.map((id) => ALL_Q.find((q) => q.id === id)).filter(Boolean);
+    $("#hReview").hidden = !rv.length;
+    $("#hReview").innerHTML = `<b>Review ${rv.length} tricky problem${rv.length > 1 ? "s" : ""}</b><span>the ones you marked “Practise again” ›</span>`;
+    $("#hReview").onclick = () => startSession(rv, "Review");
+
+    const bank = ALL_Q.filter((q) => !q.mine);
     $("#hMods").innerHTML = MODULES.map((m) => {
       const qs = bank.filter((q) => q.m === m.n), d = qs.filter((q) => DONE.has(q.id)).length;
-      return `<button class="mtile" data-mod="${m.n}" style="--mc:${MC[m.n]}"><span class="mn">0${m.n}</span><span class="mt"><b>${esc(SHORT[m.n])}</b><small>${qs.length} questions${d ? ` · ${d} done` : ""}</small></span><span class="mbar"><i style="width:${qs.length ? (100 * d) / qs.length : 0}%"></i></span></button>`;
+      return `<button class="tile" data-mod="${m.n}" style="--mc:${MC[m.n]}"><small>MODULE ${m.n}</small><b>${esc(SHORT[m.n])}</b>
+        <span class="tile-foot"><small>${d}/${qs.length}</small><span class="tile-bar"><i style="width:${qs.length ? (100 * d) / qs.length : 0}%"></i></span></span></button>`;
     }).join("");
-    $$("#hMods [data-mod]").forEach((b) => (b.onclick = () => { state.qMod = +b.dataset.mod; state.qEq = null; show("questions"); }));
+    $$("#hMods [data-mod]").forEach((b) => (b.onclick = () => {
+      const m = +b.dataset.mod; startSession(notDoneFirst(bank.filter((q) => q.m === m)), `Module ${m}`);
+    }));
+    const A = bank.filter((q) => q.part === "A").length, B = bank.length - A;
+    $("#hBankCount").textContent = bank.length; $("#hPartA").textContent = `3 marks each · ${A} questions`; $("#hPartB").textContent = `up to 14 marks · ${B} questions`;
+    $("#hEqCount").textContent = `${ALL_EQ.length} key equations with notes`;
   }
+  $$(".h-li[data-part]").forEach((b) => (b.onclick = () => { state.qMod = 0; state.qEq = null; $("#qPart").value = b.dataset.part; show("questions"); }));
   $$("[data-go]").forEach((b) => (b.onclick = () => show(b.dataset.go)));
   $(".brand").onclick = () => show(window.ADMIN_MODE ? "add" : "home");
+
+  /* ---------------- flashcard practice ---------------- */
+  const FC = { list: [], i: 0, got: 0, again: 0, xp0: 0, againIds: [], hint: false, ans: false, title: "" };
+  function startSession(list, title) {
+    if (!list.length) { toast("No questions here yet"); return; }
+    Object.assign(FC, { list: list.slice(), i: 0, got: 0, again: 0, xp0: PROG.xp, againIds: [], hint: false, ans: false, title });
+    $("#fc").hidden = false; document.body.classList.add("fc-open"); renderCard();
+  }
+  function closeSession() { $("#fc").hidden = true; document.body.classList.remove("fc-open"); show(state.view); }
+  $("#fcClose").onclick = closeSession;
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#fc").hidden) closeSession(); });
+  function renderCard(dir) {
+    const n = FC.list.length;
+    $("#fcBar").style.width = (100 * Math.min(FC.i, n)) / n + "%";
+    $("#fcCount").textContent = `${Math.min(FC.i + 1, n)} / ${n}`;
+    $("#fcSwipe").hidden = FC.i >= n;
+    if (FC.i >= n) return renderSummary();
+    const q = FC.list[FC.i], hasAns = !!(q.ans || q.ansImg);
+    $("#fcStage").innerHTML = `<div class="fc-card ${dir ? "in-" + dir : ""}" style="--mc:${MC[q.m]}">
+      <div class="fc-tags"><span class="fc-tag mod">Module ${q.m}</span><span class="fc-tag">Part ${q.part} · ${q.marks} marks</span>
+        ${q.date === today() ? '<span class="fc-tag hot">Today</span>' : ""}${PROG.review.includes(q.id) ? '<span class="fc-tag">Review</span>' : ""}${DONE.has(q.id) ? '<span class="fc-tag ok">Done before</span>' : ""}</div>
+      <div class="fc-q">${q.mine ? userText(q.q) : q.q}</div>
+      ${q.img ? `<img class="qimg" src="${q.img}" alt="question figure">` : ""}
+      ${FC.hint ? `<div class="fc-hint" id="fcHint">${hintInner(q)}</div>` : ""}
+      ${FC.ans ? `<div class="fc-ans" id="fcAns"><h4>Answer</h4>${hasAns ? ansInner(q) : "<p>No worked answer for this one yet. Check your working with your faculty.</p>"}</div>` : ""}
+    </div>`;
+    renderMath($("#fcStage")); wireEqButtons($("#fcStage"));
+    $("#fcActs").innerHTML = FC.ans
+      ? `<button class="fc-btn ghost" data-fc="again">Practise again</button><button class="fc-btn main" data-fc="got">Got it ✓</button>`
+      : `<button class="fc-btn ghost" data-fc="hint" ${FC.hint ? "disabled" : ""}>${FC.hint ? "Hint shown" : "Hint"}</button><button class="fc-btn main" data-fc="ans">${hasAns ? "Show answer" : "I've solved it"}</button>`;
+    $$("#fcActs [data-fc]").forEach((b) => (b.onclick = () => fcAction(b.dataset.fc)));
+  }
+  function reveal(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  function next(dir = "right") { FC.i++; FC.hint = FC.ans = false; renderCard(dir); $("#fcStage").scrollTop = 0; }
+  function fcAction(a) {
+    const q = FC.list[FC.i];
+    if (a === "hint") { FC.hint = true; renderCard(); reveal("fcHint"); }
+    else if (a === "ans") { FC.ans = true; renderCard(); reveal("fcAns"); }
+    else if (a === "got" || a === "again") {
+      record(q.id, a === "got");
+      if (a === "got") FC.got++; else { FC.again++; FC.againIds.push(q.id); }
+      next();
+    }
+  }
+  function renderSummary() {
+    const earned = PROG.xp - FC.xp0, rv = FC.againIds.map((id) => ALL_Q.find((q) => q.id === id)).filter(Boolean);
+    $("#fcStage").innerHTML = `<div class="fc-done">
+      <div class="fc-flame"><svg viewBox="0 0 20 22"><path d="M10 1c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z"/></svg></div>
+      <h2>${FC.got + FC.again ? "Nice work!" : "Session finished"}</h2>
+      <p>${streakNow()} day streak · +${earned} points</p>
+      <div class="fc-sum"><div><b>${FC.got}</b><span>Got it</span></div><div><b>${FC.again}</b><span>Practise again</span></div><div><b>${Math.min(todayCount(), GOAL)}/${GOAL}</b><span>Today's goal</span></div></div>
+      ${todayCount() >= GOAL ? `<p class="fc-goal">Daily goal reached. See you tomorrow!</p>` : ""}
+    </div>`;
+    $("#fcActs").innerHTML = (rv.length ? `<button class="fc-btn ghost" data-fc="review">Review ${rv.length} again</button>` : "") + `<button class="fc-btn main" data-fc="close">Done</button>`;
+    $$("#fcActs [data-fc]").forEach((b) => (b.onclick = () => (b.dataset.fc === "close" ? closeSession() : startSession(rv, "Review"))));
+  }
+  (function swipe() {
+    let x0 = null, y0 = 0;
+    $("#fcStage").addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    $("#fcStage").addEventListener("touchend", (e) => {
+      if (x0 === null || FC.i >= FC.list.length) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx)) return;
+      if (dx < 0) next("right"); else if (FC.i > 0) { FC.i--; FC.hint = FC.ans = false; renderCard("left"); }
+    });
+  })();
 
   /* ---------------- overview ---------------- */
   function renderOverview() {
@@ -279,17 +381,26 @@
     renderMath($("#dList")); wireQ($("#dList")); updateDppCount();
   }
   $("#dSearch").oninput = renderDpp; $("#dHideDone").onchange = renderDpp;
+  $("#qPractice").onclick = () => startSession(filteredQuestions(), "Question Bank");
+  $("#dPractice").onclick = () => {
+    const s2 = $("#dSearch").value.trim().toLowerCase(), hide = $("#dHideDone").checked;
+    startSession(dppList().filter((q) => (!state.dMod || q.m === state.dMod) && (!hide || !DONE.has(q.id)) && (!s2 || (q.q + " " + (q.tip || "")).toLowerCase().includes(s2)))
+      .sort((a, b) => (b.date || "").localeCompare(a.date || "")), "Daily Practice");
+  };
   const findQ = (id) => ALL_Q.find((q) => q.id === id);
-  function toggleHint(id, btn) {
-    const slot = $(".slot-hint", btn.closest(".q"));
-    if (slot.innerHTML) { slot.innerHTML = ""; btn.textContent = "Hints"; return; }
-    const q = findQ(id);
+  function hintInner(q) {
     let ids = (q.hints || []).filter((h) => EQ[h]), auto = false;
     if (!ids.length && !(q.hintTex || []).length) { ids = autoHints(q.q + " " + (q.tip || ""), q.m); auto = ids.length > 0; }
     const eqs = ids.map((h) => EQ[h]);
     const extra = (q.hintTex || []).filter(Boolean).map((t, i) => ({ id: `x${i}`, m: q.m, title: "Hint equation", tex: t }));
-    slot.innerHTML = `<div class="hintbox"><h4>Hints</h4>${q.tip ? `<div class="tip">→ ${q.mine ? userText(q.tip) : q.tip}</div>` : ""}
-      ${auto ? `<div class="help" style="margin-bottom:6px">Suggested automatically from the question.</div>` : ""}${eqs.length + extra.length ? `<div class="eq-grid">${eqs.concat(extra).map((e) => eqHTML(e, { noUses: true })).join("")}</div>` : "<div>No equations linked.</div>"}</div>`;
+    return `<h4>Hint</h4>${q.tip ? `<div class="tip">→ ${q.mine ? userText(q.tip) : q.tip}</div>` : ""}
+      ${auto ? `<div class="help" style="margin-bottom:6px">Suggested automatically from the question.</div>` : ""}${eqs.length + extra.length ? `<div class="eq-grid">${eqs.concat(extra).map((e) => eqHTML(e, { noUses: true })).join("")}</div>` : "<div>No equations linked.</div>"}`;
+  }
+  const ansInner = (q) => `${q.ans ? (q.mine ? userText(q.ans) : q.ans) : ""}${q.ansImg ? `<img src="${q.ansImg}" alt="answer">` : ""}`;
+  function toggleHint(id, btn) {
+    const slot = $(".slot-hint", btn.closest(".q"));
+    if (slot.innerHTML) { slot.innerHTML = ""; btn.textContent = "Hints"; return; }
+    slot.innerHTML = `<div class="hintbox">${hintInner(findQ(id))}</div>`;
     renderMath(slot); wireEqButtons(slot);
     btn.textContent = "Hide hints";
   }
@@ -297,7 +408,7 @@
     const slot = $(".slot-ans", btn.closest(".q"));
     if (slot.innerHTML) { slot.innerHTML = ""; btn.textContent = "Show answer"; return; }
     const q = findQ(id);
-    slot.innerHTML = `<div class="ans"><h4>Answer</h4>${q.ans ? (q.mine ? userText(q.ans) : q.ans) : ""}${q.ansImg ? `<img src="${q.ansImg}" alt="answer">` : ""}</div>`;
+    slot.innerHTML = `<div class="ans"><h4>Answer</h4>${ansInner(q)}</div>`;
     renderMath(slot); btn.textContent = "Hide answer";
   }
   ["#qSearch", "#qPart", "#qType", "#qHideDone"].forEach((s) => ($(s).oninput = renderQuestions));
