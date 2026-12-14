@@ -1,0 +1,524 @@
+/* EC600C dashboard — app logic */
+(function () {
+  "use strict";
+  const REPO = "nitheeshk-hash/itc-dashboard";
+  const MC = { 1: "var(--m1)", 2: "var(--m2)", 3: "var(--m3)", 4: "var(--m4)", 5: "var(--m5)", 6: "var(--m6)" };
+
+  /* ---------------- utilities ---------------- */
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const userText = (s) => esc(s).replace(/\n/g, "<br>");
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  const log2 = (x) => Math.log(x) / Math.LN2;
+  const f = (x, d = 4) => (Number.isFinite(x) ? (+x.toFixed(d)).toString() : "—");
+
+  function renderMath(el) {
+    if (!window.renderMathInElement) return;
+    renderMathInElement(el, {
+      delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }],
+      throwOnError: false, ignoredClasses: ["math", "no-math"],
+    });
+    $$(".math[data-tex]", el).forEach((m) => {
+      if (m.dataset.done) return;
+      try { katex.render(m.dataset.tex, m, { displayMode: true, throwOnError: false }); } catch { m.textContent = m.dataset.tex; }
+      m.dataset.done = 1;
+    });
+  }
+  function toast(msg) {
+    const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+    document.body.appendChild(t); setTimeout(() => t.remove(), 2400);
+  }
+  function modal(html) { $("#modalBody").innerHTML = html; $("#modal").hidden = false; renderMath($("#modalBody")); }
+  $("#modalX").onclick = () => ($("#modal").hidden = true);
+  $("#modal").onclick = (e) => { if (e.target.id === "modal") $("#modal").hidden = true; };
+
+  /* ---------------- content model ---------------- */
+  const PUB = Object.assign({ questions: [], equations: [] }, window.USER_CONTENT || {});
+  let LOCAL = load("itc-local", { items: {}, deleted: [] });
+  const strip = (o) => { const c = { ...o }; delete c.kind; delete c.draft; delete c.mine; delete c.status; return c; };
+
+  // drop local edits that are now identical to what's published (i.e. already uploaded)
+  (function syncLocal() {
+    const pubAll = {};
+    PUB.questions.forEach((q) => (pubAll[q.id] = q));
+    PUB.equations.forEach((e) => (pubAll[e.id] = e));
+    for (const id of Object.keys(LOCAL.items)) {
+      if (pubAll[id] && JSON.stringify(pubAll[id]) === JSON.stringify(strip(LOCAL.items[id]))) delete LOCAL.items[id];
+    }
+    LOCAL.deleted = LOCAL.deleted.filter((id) => pubAll[id]);
+    save("itc-local", LOCAL);
+  })();
+
+  function userItems(kind) {
+    const pubList = kind === "question" ? PUB.questions : PUB.equations;
+    const out = [];
+    for (const p of pubList) {
+      if (LOCAL.deleted.includes(p.id)) continue;
+      if (LOCAL.items[p.id]) out.push({ ...LOCAL.items[p.id], mine: true, draft: true, status: "edited" });
+      else out.push({ ...p, mine: true, status: "published" });
+    }
+    for (const it of Object.values(LOCAL.items)) {
+      if (it.kind !== kind || pubList.some((p) => p.id === it.id)) continue;
+      out.push({ ...it, mine: true, draft: true, status: "new" });
+    }
+    return out;
+  }
+  let ALL_EQ = [], ALL_Q = [], EQ = {};
+  function rebuild() {
+    ALL_EQ = EQUATIONS.concat(userItems("equation"));
+    ALL_Q = QUESTIONS.concat(userItems("question"));
+    EQ = {}; ALL_EQ.forEach((e) => (EQ[e.id] = e));
+  }
+  rebuild();
+
+  let DONE = new Set(load("itc-done", []));
+  const saveDone = () => save("itc-done", [...DONE]);
+
+  /* ---------------- state & navigation ---------------- */
+  const state = { view: "overview", qMod: 0, fMod: 0, qEq: null };
+  $("#courseName").textContent = `${COURSE.code} · ${COURSE.name}`;
+  $("#courseMeta").textContent = `${COURSE.sem} · ${COURSE.credits}`;
+  $("#uploadLink").href = `https://github.com/${REPO}/upload/main/js`;
+
+  function show(view) {
+    state.view = view;
+    $$(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + view));
+    $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+    if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
+    ({ overview: renderOverview, questions: renderQuestions, formulas: renderFormulas, add: renderAdd }[view] || (() => {}))();
+    window.scrollTo(0, 0);
+  }
+  $$("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.view)));
+
+  /* ---------------- overview ---------------- */
+  function renderOverview() {
+    const doneCount = ALL_Q.filter((q) => DONE.has(q.id)).length;
+    $("#stats").innerHTML =
+      `<div class="stat"><b>${ALL_Q.length}</b><span>questions</span></div>` +
+      `<div class="stat"><b>${ALL_EQ.length}</b><span>equations</span></div>` +
+      `<div class="stat"><b>${doneCount}</b><span>marked done by you</span></div>` +
+      `<div class="stat"><b>6</b><span>modules</span></div>`;
+    $("#moduleGrid").innerHTML = MODULES.map((m) => {
+      const qs = ALL_Q.filter((q) => q.m === m.n), d = qs.filter((q) => DONE.has(q.id)).length;
+      const eqs = ALL_EQ.filter((e) => e.m === m.n).length;
+      const pct = qs.length ? Math.round((100 * d) / qs.length) : 0;
+      return `<div class="mod" style="--mc:${MC[m.n]}">
+        <div class="mnum">Module ${m.n} · ${m.co}</div><h3>${esc(m.title)}</h3>
+        <ul>${m.topics.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+        ${m.note ? `<div class="note">${esc(m.note)}</div>` : ""}
+        <div class="bar"><i style="width:${pct}%"></i></div>
+        <div class="meta">${d}/${qs.length} questions done · ${eqs} equations</div>
+        <div class="actions"><button class="btn small" data-goq="${m.n}">Practise questions</button><button class="btn small ghost" data-gof="${m.n}">Equations</button></div>
+      </div>`;
+    }).join("");
+    $$("[data-goq]").forEach((b) => (b.onclick = () => { state.qMod = +b.dataset.goq; state.qEq = null; show("questions"); }));
+    $$("[data-gof]").forEach((b) => (b.onclick = () => { state.fMod = +b.dataset.gof; show("formulas"); }));
+  }
+
+  /* ---------------- equations ---------------- */
+  function eqHTML(e, opts = {}) {
+    const uses = ALL_Q.filter((q) => (q.hints || []).includes(e.id)).length;
+    return `<div class="eq" style="--mc:${MC[e.m]}">
+      <div class="eq-tools">${e.tex ? `<button data-copy="${esc(e.id)}" title="Copy LaTeX">copy</button>` : ""}${!opts.noUses && uses ? `<button data-uses="${esc(e.id)}" title="Questions using this">${uses} Q</button>` : ""}</div>
+      <div class="t">${esc(e.title)} ${e.draft ? '<span class="badge draft">not published</span>' : ""}</div>
+      ${e.tex ? `<div class="math" data-tex="${esc(e.tex)}"></div>` : ""}
+      ${e.img ? `<img src="${e.img}" alt="${esc(e.title)}">` : ""}
+      ${e.note ? `<div class="n">${e.mine ? userText(e.note) : e.note}</div>` : ""}
+    </div>`;
+  }
+  function wireEqButtons(root) {
+    $$("[data-copy]", root).forEach((b) => (b.onclick = () => {
+      navigator.clipboard?.writeText(EQ[b.dataset.copy].tex).then(() => toast("LaTeX copied"));
+    }));
+    $$("[data-uses]", root).forEach((b) => (b.onclick = () => {
+      state.qEq = b.dataset.uses; state.qMod = 0; $("#modal").hidden = true; show("questions");
+    }));
+  }
+
+  function chips(el, cur, onPick) {
+    el.innerHTML = `<button class="chip ${cur === 0 ? "on" : ""}" data-m="0">All modules</button>` +
+      MODULES.map((m) => `<button class="chip ${cur === m.n ? "on" : ""}" data-m="${m.n}" style="--cc:${MC[m.n]}">M${m.n} · ${esc(m.title.split(" and ")[0].split(":")[0])}</button>`).join("");
+    $$(".chip", el).forEach((c) => (c.onclick = () => onPick(+c.dataset.m)));
+  }
+
+  function renderFormulas() {
+    chips($("#fModuleChips"), state.fMod, (m) => { state.fMod = m; renderFormulas(); });
+    const s = $("#fSearch").value.trim().toLowerCase();
+    const mods = state.fMod ? MODULES.filter((m) => m.n === state.fMod) : MODULES;
+    let html = "";
+    for (const m of mods) {
+      const eqs = ALL_EQ.filter((e) => e.m === m.n && (!s || (e.title + " " + (e.note || "") + " " + (e.tex || "")).toLowerCase().includes(s)));
+      if (!eqs.length) continue;
+      html += `<div class="mod-head" style="--mc:${MC[m.n]}"><span class="dot"></span><h2>Module ${m.n} — ${esc(m.title)}</h2></div><div class="eq-grid">${eqs.map((e) => eqHTML(e)).join("")}</div>`;
+    }
+    $("#fList").innerHTML = html || `<div class="empty">No equations match “${esc(s)}”.</div>`;
+    renderMath($("#fList")); wireEqButtons($("#fList"));
+  }
+  $("#fSearch").oninput = renderFormulas;
+  $("#fPrint").onclick = () => window.print();
+
+  /* ---------------- questions ---------------- */
+  function filteredQuestions() {
+    const s = $("#qSearch").value.trim().toLowerCase(), part = $("#qPart").value, type = $("#qType").value, hide = $("#qHideDone").checked;
+    return ALL_Q.filter((q) =>
+      (!state.qMod || q.m === state.qMod) && (!part || q.part === part) && (!type || q.type === type) &&
+      (!hide || !DONE.has(q.id)) && (!state.qEq || (q.hints || []).includes(state.qEq)) &&
+      (!s || (q.q + " " + (q.tip || "") + " " + (q.hints || []).map((h) => EQ[h]?.title || "").join(" ")).toLowerCase().includes(s)));
+  }
+  function qHTML(q) {
+    const txt = q.mine ? userText(q.q) : q.q;
+    return `<div class="q ${DONE.has(q.id) ? "done" : ""}" id="q-${esc(q.id)}" style="--mc:${MC[q.m]}">
+      <div class="q-head"><span class="badge mod">Module ${q.m}</span><span class="badge">Part ${q.part}</span><span class="badge">${q.marks} marks</span><span class="badge">${esc(q.type)}</span>
+        ${q.mine ? `<span class="badge ${q.draft ? "draft" : "mine"}">${q.draft ? "not published" : "added by faculty"}</span>` : ""}</div>
+      <div class="q-text">${txt}</div>
+      ${q.img ? `<img class="qimg" src="${q.img}" alt="question figure">` : ""}
+      <div class="q-actions">
+        <button class="btn small" data-hint="${esc(q.id)}">💡 Hints & equations</button>
+        ${q.ans || q.ansImg ? `<button class="btn small ghost" data-ans="${esc(q.id)}">Show answer</button>` : ""}
+        <span class="spacer"></span>
+        <label class="check"><input type="checkbox" data-done="${esc(q.id)}" ${DONE.has(q.id) ? "checked" : ""}> Done</label>
+      </div>
+      <div class="slot-hint"></div><div class="slot-ans"></div>
+    </div>`;
+  }
+  function renderQuestions() {
+    chips($("#qModuleChips"), state.qMod, (m) => { state.qMod = m; renderQuestions(); });
+    const list = filteredQuestions();
+    const pool = ALL_Q.filter((q) => !state.qMod || q.m === state.qMod);
+    const done = pool.filter((q) => DONE.has(q.id)).length;
+    $("#qProgress").innerHTML = `Showing <b>${list.length}</b> question(s) · you have marked <b>${done}/${pool.length}</b> as done` +
+      (state.qEq ? ` · using equation <b>${esc(EQ[state.qEq]?.title || state.qEq)}</b> <button class="btn small ghost" id="qEqClear">✕ clear</button>` : "");
+    if ($("#qEqClear")) $("#qEqClear").onclick = () => { state.qEq = null; renderQuestions(); };
+    $("#qList").innerHTML = list.length ? list.map(qHTML).join("") : `<div class="empty">No questions match these filters.</div>`;
+    renderMath($("#qList"));
+    $$("[data-hint]").forEach((b) => (b.onclick = () => toggleHint(b.dataset.hint, b)));
+    $$("[data-ans]").forEach((b) => (b.onclick = () => toggleAns(b.dataset.ans, b)));
+    $$("[data-done]").forEach((c) => (c.onchange = () => {
+      c.checked ? DONE.add(c.dataset.done) : DONE.delete(c.dataset.done); saveDone();
+      c.closest(".q").classList.toggle("done", c.checked);
+    }));
+  }
+  const findQ = (id) => ALL_Q.find((q) => q.id === id);
+  function toggleHint(id, btn) {
+    const slot = $(".slot-hint", btn.closest(".q"));
+    if (slot.innerHTML) { slot.innerHTML = ""; btn.textContent = "💡 Hints & equations"; return; }
+    const q = findQ(id);
+    const eqs = (q.hints || []).map((h) => EQ[h]).filter(Boolean);
+    const extra = (q.hintTex || []).filter(Boolean).map((t, i) => ({ id: `x${i}`, m: q.m, title: "Hint equation", tex: t }));
+    slot.innerHTML = `<div class="hintbox"><h4>Hints</h4>${q.tip ? `<div class="tip">→ ${q.mine ? userText(q.tip) : q.tip}</div>` : ""}
+      ${eqs.length + extra.length ? `<div class="eq-grid">${eqs.concat(extra).map((e) => eqHTML(e, { noUses: true })).join("")}</div>` : "<div>No equations linked.</div>"}</div>`;
+    renderMath(slot); wireEqButtons(slot);
+    btn.textContent = "Hide hints";
+  }
+  function toggleAns(id, btn) {
+    const slot = $(".slot-ans", btn.closest(".q"));
+    if (slot.innerHTML) { slot.innerHTML = ""; btn.textContent = "Show answer"; return; }
+    const q = findQ(id);
+    slot.innerHTML = `<div class="ans"><h4>Answer</h4>${q.ans ? (q.mine ? userText(q.ans) : q.ans) : ""}${q.ansImg ? `<img src="${q.ansImg}" alt="answer">` : ""}</div>`;
+    renderMath(slot); btn.textContent = "Hide answer";
+  }
+  ["#qSearch", "#qPart", "#qType", "#qHideDone"].forEach((s) => ($(s).oninput = renderQuestions));
+  $("#qRandom").onclick = () => {
+    const list = filteredQuestions(); if (!list.length) return;
+    const q = list[Math.floor(Math.random() * list.length)];
+    const el = document.getElementById("q-" + q.id);
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600);
+  };
+
+  /* ---------------- calculators ---------------- */
+  const parseNums = (s) => s.split(/[\s,;]+/).filter(Boolean).map(Number);
+  const H = (ps) => -ps.reduce((a, p) => a + (p > 0 ? p * log2(p) : 0), 0);
+
+  function huffman(ps, D) {
+    let nodes = ps.map((p, i) => ({ p, sym: i, kids: null }));
+    while ((nodes.length - D) % (D - 1) !== 0 && nodes.length > 1) nodes.push({ p: 0, sym: -1, kids: null });
+    let order = 0; nodes.forEach((n) => (n.o = order++));
+    while (nodes.length > 1) {
+      nodes.sort((a, b) => a.p - b.p || a.o - b.o);
+      const grp = nodes.splice(0, Math.min(D, nodes.length));
+      nodes.push({ p: grp.reduce((a, n) => a + n.p, 0), kids: grp.reverse(), o: order++ });
+    }
+    const codes = [];
+    (function walk(n, c) { if (!n.kids) { if (n.sym >= 0) codes[n.sym] = c || "0"; return; } n.kids.forEach((k, i) => walk(k, c + i)); })(nodes[0], "");
+    return codes;
+  }
+  $("#tHuffGo").onclick = () => {
+    const out = $("#tHuffOut"), ps = parseNums($("#tProbs").value), D = +$("#tD").value;
+    const sum = ps.reduce((a, b) => a + b, 0);
+    if (!ps.length || ps.some((p) => !(p >= 0)) || Math.abs(sum - 1) > 1e-6) { out.innerHTML = `<div class="err">Probabilities must be ≥ 0 and add up to 1 (yours add to ${f(sum)}).</div>`; return; }
+    const codes = huffman(ps, D), Hx = H(ps);
+    const L = ps.reduce((a, p, i) => a + p * codes[i].length, 0), eta = Hx / (L * log2(D));
+    const kraft = codes.reduce((a, c) => a + Math.pow(D, -c.length), 0);
+    out.innerHTML = `<div class="res">H(X) = <b>${f(Hx)}</b> bits/symbol · H<sub>max</sub> = log₂${ps.length} = ${f(log2(ps.length))}<br>
+      L̄ = <b>${f(L)}</b> ${D === 2 ? "bits" : D === 3 ? "trits" : "digits"}/symbol · η = <b>${f(eta * 100, 2)}%</b> · redundancy = ${f((1 - eta) * 100, 2)}%<br>
+      Kraft sum Σ D<sup>−l</sup> = ${f(kraft)}</div>
+      <table><tr><th>Symbol</th><th>p</th><th>I = log₂(1/p)</th><th>Code</th><th>Length</th></tr>
+      ${ps.map((p, i) => `<tr><td>s${i + 1}</td><td>${p}</td><td>${p > 0 ? f(-log2(p), 3) : "∞"}</td><td class="mono">${codes[i]}</td><td>${codes[i].length}</td></tr>`).join("")}</table>
+      ${(ps.length - D) % (D - 1) !== 0 ? `<div class="n">Dummy symbols (p = 0) were added so that M = D + k(D−1).</div>` : ""}`;
+  };
+
+  $("#tJointCond").onchange = () => ($("#tPxRow").hidden = !$("#tJointCond").checked);
+  function blahut(W, iters = 3000) {
+    const m = W.length, n = W[0].length; let p = Array(m).fill(1 / m), C = 0;
+    for (let t = 0; t < iters; t++) {
+      const q = Array(n).fill(0); for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) q[j] += p[i] * W[i][j];
+      const c = W.map((row) => Math.exp(row.reduce((a, w, j) => a + (w > 0 ? w * Math.log(w / q[j]) : 0), 0)));
+      const z = p.reduce((a, pi, i) => a + pi * c[i], 0); p = p.map((pi, i) => (pi * c[i]) / z); C = log2(z);
+    }
+    return { C, p };
+  }
+  $("#tJointGo").onclick = () => {
+    const out = $("#tJointOut");
+    const M = $("#tJoint").value.trim().split("\n").map((r) => parseNums(r)).filter((r) => r.length);
+    if (!M.length || M.some((r) => r.length !== M[0].length || r.some((x) => !(x >= 0)))) { out.innerHTML = `<div class="err">Every row needs the same number of non-negative values.</div>`; return; }
+    let J = M, cap = "";
+    if ($("#tJointCond").checked) {
+      const px = parseNums($("#tPx").value);
+      if (px.length !== M.length) { out.innerHTML = `<div class="err">Give one input probability per row (${M.length}).</div>`; return; }
+      if (M.some((r) => Math.abs(r.reduce((a, b) => a + b, 0) - 1) > 1e-6)) { out.innerHTML = `<div class="err">Each row of P(Y|X) must add up to 1.</div>`; return; }
+      J = M.map((r, i) => r.map((w) => w * px[i]));
+      const b = blahut(M);
+      cap = `<br>Channel capacity C ≈ <b>${f(b.C)}</b> bits/symbol (at P(X) = [${b.p.map((x) => f(x, 3)).join(", ")}])`;
+    }
+    const tot = J.flat().reduce((a, b) => a + b, 0);
+    if (Math.abs(tot - 1) > 1e-6) { out.innerHTML = `<div class="err">Joint probabilities must add up to 1 (they add to ${f(tot)}).</div>`; return; }
+    const px = J.map((r) => r.reduce((a, b) => a + b, 0)), py = J[0].map((_, j) => J.reduce((a, r) => a + r[j], 0));
+    const Hx = H(px), Hy = H(py), Hxy = H(J.flat());
+    const I = Hx + Hy - Hxy;
+    out.innerHTML = `<div class="res">P(X) = [${px.map((x) => f(x)).join(", ")}] · P(Y) = [${py.map((x) => f(x)).join(", ")}]<br>
+      H(X) = <b>${f(Hx)}</b> · H(Y) = <b>${f(Hy)}</b> · H(X,Y) = <b>${f(Hxy)}</b><br>
+      H(X|Y) = <b>${f(Hxy - Hy)}</b> · H(Y|X) = <b>${f(Hxy - Hx)}</b><br>
+      I(X;Y) = <b>${f(I)}</b> bits${cap}${cap ? `<br>Channel efficiency η = ${f((100 * I) / blahut(M).C, 2)}%` : ""}</div>`;
+  };
+
+  $("#tBscGo").onclick = () => {
+    const p = +$("#tBscP").value;
+    $("#tBscOut").innerHTML = p >= 0 && p <= 1 ? `<div class="res">H(p) = ${f(H([p, 1 - p]))} · C = 1 − H(p) = <b>${f(1 - H([p, 1 - p]))}</b> bits/symbol</div>` : `<div class="err">p must be between 0 and 1.</div>`;
+  };
+  $("#tShGo").onclick = () => {
+    const B = +$("#tB").value, v = +$("#tSnr").value, snr = $("#tSnrUnit").value === "db" ? Math.pow(10, v / 10) : v, sn0 = +$("#tSN0").value;
+    if (!(B > 0) || !(snr >= 0)) { $("#tShOut").innerHTML = `<div class="err">Enter a positive bandwidth and SNR.</div>`; return; }
+    const C = B * log2(1 + snr);
+    $("#tShOut").innerHTML = `<div class="res">S/N = ${f(snr, 3)} (${f(10 * Math.log10(snr), 2)} dB)<br>C = B log₂(1 + S/N) = <b>${f(C / 1000, 3)} kbps</b> (${f(C, 1)} bits/s)
+      ${sn0 > 0 ? `<br>C<sub>∞</sub> = 1.44 S/N₀ = <b>${f((sn0 * Math.LOG2E) / 1000, 3)} kbps</b>` : ""}
+      <br>Same C with half the bandwidth needs S/N = ${f(Math.pow(2, (2 * C) / B) - 1, 1)}</div>`;
+  };
+
+  // GF(2) polynomials: arrays of bits, index = power
+  const bits = (s) => s.replace(/[^01]/g, "").split("").map(Number);
+  const trim = (a) => { a = a.slice(); while (a.length > 1 && !a[a.length - 1]) a.pop(); return a; };
+  function pmod(a, g) {
+    a = a.slice(); g = trim(g); const dg = g.length - 1;
+    for (let i = a.length - 1; i >= dg; i--) if (a[i]) for (let j = 0; j <= dg; j++) a[i - dg + j] ^= g[j];
+    const r = a.slice(0, dg); while (r.length < dg) r.push(0); return r;
+  }
+  function pmul(a, b) { const r = Array(a.length + b.length - 1).fill(0); a.forEach((x, i) => b.forEach((y, j) => (r[i + j] ^= x & y))); return r; }
+  const polyStr = (a) => a.map((c, i) => (c ? (i === 0 ? "1" : i === 1 ? "x" : `x^{${i}}`) : null)).filter(Boolean).join("+") || "0";
+  $("#tCycGo").onclick = () => {
+    const out = $("#tCycOut"), g = trim(bits($("#tG").value)), n = +$("#tN").value, m = bits($("#tM").value), r = bits($("#tR").value);
+    const nk = g.length - 1, k = n - nk;
+    if (nk < 1 || k < 1) { out.innerHTML = `<div class="err">Check g(x) and n.</div>`; return; }
+    const xn1 = Array(n + 1).fill(0); xn1[0] = 1; xn1[n] = 1;
+    const divides = pmod(xn1, g).every((b) => !b);
+    if (m.length !== k) { out.innerHTML = `<div class="err">This is an (${n}, ${k}) code — the message needs ${k} bits.</div>`; return; }
+    const shifted = Array(nk).fill(0).concat(m), par = pmod(shifted, g), sys = par.concat(m), ns = pmul(m, g);
+    while (ns.length < n) ns.push(0);
+    let html = `<div class="res">(${n}, ${k}) code · g(x) = $${polyStr(g)}$ ${divides ? "✓ divides" : "<span class='err'>✗ does NOT divide</span>"} $x^{${n}}+1$<br>
+      m(x) = $${polyStr(m)}$<br>Parity b(x) = rem[$x^{${nk}}$m(x)/g(x)] = $${polyStr(par)}$<br>
+      Systematic codeword: <b class="mono">${par.join("")} ${m.join("")}</b><br>Non-systematic m(x)g(x): <b class="mono">${ns.join("")}</b></div>`;
+    if (r.length) {
+      if (r.length !== n) html += `<div class="err">Received vector needs ${n} bits.</div>`;
+      else {
+        const s = pmod(r, g), zero = s.every((b) => !b);
+        let pos = -1; if (!zero) for (let i = 0; i < n; i++) { const e = Array(n).fill(0); e[i] = 1; if (pmod(e, g).join("") === s.join("")) { pos = i; break; } }
+        const c = r.slice(); if (pos >= 0) c[pos] ^= 1;
+        html += `<div class="res">Syndrome s(x) = rem[r(x)/g(x)] → <b class="mono">${s.join("")}</b> — ${zero ? "no error detected ✓" : pos >= 0 ? `single error at r<sub>${pos}</sub> ⇒ corrected <b class="mono">${c.join("")}</b>, message <b class="mono">${c.slice(nk).join("")}</b>` : "not a single-bit error pattern"}</div>`;
+      }
+    }
+    out.innerHTML = html; renderMath(out);
+  };
+
+  $("#tConvGo").onclick = () => {
+    const out = $("#tConvOut"), gs = $("#tConvG").value.split(/[,;]+/).map((s) => bits(s)).filter((g) => g.length);
+    let m = bits($("#tConvM").value);
+    if (!gs.length || gs.some((g) => g.length !== gs[0].length) || !m.length) { out.innerHTML = `<div class="err">All generators must have the same length.</div>`; return; }
+    const K = gs[0].length, M = K - 1;
+    if ($("#tConvFlush").checked) m = m.concat(Array(M).fill(0));
+    const streams = gs.map((g) => m.map((_, l) => g.reduce((a, gi, i) => a ^ (gi & (l - i >= 0 ? m[l - i] : 0)), 0)));
+    const inter = m.map((_, l) => streams.map((s) => s[l]).join(""));
+    out.innerHTML = `<div class="res">Rate 1/${gs.length} · K = ${K} · memory M = ${M} · ${Math.pow(2, M)} states<br>
+      ${streams.map((s, j) => `c<sup>(${j + 1})</sup> = <span class="mono">${s.join("")}</span>`).join("<br>")}<br>
+      Code sequence: <b class="mono">${inter.join(" ")}</b></div>`;
+  };
+
+  /* ---------------- add content ---------------- */
+  const imgs = { aqImg: "", aqAnsImg: "", aeImg: "" };
+  function readImage(file) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onerror = rej;
+      fr.onload = () => {
+        const url = fr.result;
+        const im = new Image();
+        im.onload = () => {
+          const maxW = 1400;
+          if (file.size < 350000 && im.width <= maxW) return res(url);
+          const sc = Math.min(1, maxW / im.width), cv = document.createElement("canvas");
+          cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
+          const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+          res(cv.toDataURL("image/jpeg", 0.85));
+        };
+        im.onerror = rej; im.src = url;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  function showImg(key) {
+    const box = $("#" + key + "Prev");
+    box.innerHTML = imgs[key] ? `<img src="${imgs[key]}"><br><button type="button" class="btn small danger" data-rmimg="${key}">Remove picture</button>` : "";
+    const b = $("[data-rmimg]", box); if (b) b.onclick = () => { imgs[key] = ""; $("#" + key).value = ""; showImg(key); };
+  }
+  Object.keys(imgs).forEach((key) => ($("#" + key).onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try { imgs[key] = await readImage(file); showImg(key); } catch { toast("Could not read that picture"); }
+  }));
+
+  const modOpts = MODULES.map((m) => `<option value="${m.n}">Module ${m.n} — ${esc(m.title)}</option>`).join("");
+  $("#aqModule").innerHTML = modOpts; $("#aeModule").innerHTML = modOpts;
+  $("#aqPart").onchange = () => { if ($("#aqPart").value === "A") $("#aqMarks").value = 3; else if (+$("#aqMarks").value <= 3) $("#aqMarks").value = 7; };
+
+  function livePreview(src, dst, display) {
+    const run = () => {
+      const v = $(src).value.trim();
+      if (!v) { $(dst).innerHTML = ""; return; }
+      if (display) { const lines = v.split("\n").filter((l) => l.trim()); $(dst).innerHTML = lines.map((l) => `<div class="math" data-tex="${esc(l)}"></div>`).join(""); }
+      else $(dst).innerHTML = userText(v);
+      renderMath($(dst));
+    };
+    $(src).addEventListener("input", run); return run;
+  }
+  const prevs = [livePreview("#aqText", "#aqTextPrev"), livePreview("#aqAns", "#aqAnsPrev"), livePreview("#aqHintTex", "#aqHintTexPrev", true), livePreview("#aeTex", "#aeTexPrev", true)];
+
+  let picked = new Set();
+  function renderHintPick() {
+    const s = $("#aqHintSearch").value.toLowerCase(), m = +$("#aqModule").value;
+    const list = ALL_EQ.slice().sort((a, b) => (a.m === m ? 0 : 1) - (b.m === m ? 0 : 1) || a.m - b.m)
+      .filter((e) => !s || (e.title + (e.note || "")).toLowerCase().includes(s));
+    $("#aqHintPick").innerHTML = list.map((e) => `<label style="--mc:${MC[e.m]}"><input type="checkbox" value="${esc(e.id)}" ${picked.has(e.id) ? "checked" : ""}><span class="hm">M${e.m}</span><span>${esc(e.title)}</span></label>`).join("");
+    $$("#aqHintPick input").forEach((c) => (c.onchange = () => (c.checked ? picked.add(c.value) : picked.delete(c.value))));
+  }
+  $("#aqHintSearch").oninput = renderHintPick;
+  $("#aqModule").addEventListener("change", renderHintPick);
+
+  const SYM = [["fraction", "\\frac{a}{b}"], ["log₂", "\\log_2 "], ["Σ", "\\sum_{i=1}^{n} "], ["∫", "\\int_{-\\infty}^{\\infty} "], ["xⁿ", "x^{n}"], ["xᵢ", "x_{i}"],
+    ["≤", "\\le "], ["≥", "\\ge "], ["⊕", "\\oplus "], ["α", "\\alpha"], ["∞", "\\infty"], ["nCk", "\\binom{n}{k}"], ["√", "\\sqrt{x}"],
+    ["matrix", "\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}"], ["text", "\\text{bits/s}"]];
+  $("#aeSymbols").innerHTML = SYM.map(([l, t], i) => `<button type="button" data-sym="${i}">${l}</button>`).join("");
+  $$("#aeSymbols button").forEach((b) => (b.onclick = () => {
+    const ta = $("#aeTex"), ins = SYM[+b.dataset.sym][1], p = ta.selectionStart ?? ta.value.length;
+    ta.value = ta.value.slice(0, p) + ins + ta.value.slice(ta.selectionEnd ?? p); ta.focus(); ta.selectionStart = ta.selectionEnd = p + ins.length;
+    ta.dispatchEvent(new Event("input"));
+  }));
+
+  $$("#addKind button").forEach((b) => (b.onclick = () => {
+    $$("#addKind button").forEach((x) => x.classList.toggle("on", x === b));
+    $("#formQuestion").hidden = b.dataset.kind !== "question"; $("#formEquation").hidden = b.dataset.kind !== "equation";
+  }));
+  const newId = (p) => p + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+  function resetQ() {
+    $("#formQuestion").reset(); $("#aqId").value = ""; picked = new Set();
+    imgs.aqImg = imgs.aqAnsImg = ""; showImg("aqImg"); showImg("aqAnsImg"); prevs.forEach((p) => p()); renderHintPick();
+  }
+  function resetE() { $("#formEquation").reset(); $("#aeId").value = ""; imgs.aeImg = ""; showImg("aeImg"); prevs.forEach((p) => p()); }
+  $("#aqReset").onclick = resetQ; $("#aeReset").onclick = resetE;
+
+  function commit(item) {
+    LOCAL.items[item.id] = item; LOCAL.deleted = LOCAL.deleted.filter((d) => d !== item.id);
+    save("itc-local", LOCAL); rebuild(); renderMyList();
+  }
+  $("#formQuestion").onsubmit = (e) => {
+    e.preventDefault();
+    const item = {
+      kind: "question", id: $("#aqId").value || newId("u"), m: +$("#aqModule").value, part: $("#aqPart").value,
+      marks: +$("#aqMarks").value || 3, type: $("#aqType").value, q: $("#aqText").value.trim(),
+      hints: [...picked], hintTex: $("#aqHintTex").value.split("\n").map((s) => s.trim()).filter(Boolean),
+      tip: $("#aqTip").value.trim(), ans: $("#aqAns").value.trim(), img: imgs.aqImg, ansImg: imgs.aqAnsImg,
+    };
+    if (!item.q && !item.img) { toast("Type the question or add a picture"); return; }
+    try { commit(item); } catch { toast("Browser storage is full — download the file and remove some pictures"); return; }
+    toast("Question saved (not yet published)"); resetQ();
+  };
+  $("#formEquation").onsubmit = (e) => {
+    e.preventDefault();
+    const item = { kind: "equation", id: $("#aeId").value || newId("ue"), m: +$("#aeModule").value, title: $("#aeTitle").value.trim(), tex: $("#aeTex").value.trim(), img: imgs.aeImg, note: $("#aeNote").value.trim() };
+    if (!item.tex && !item.img) { toast("Type the equation or add a picture"); return; }
+    try { commit(item); } catch { toast("Browser storage is full"); return; }
+    toast("Equation saved (not yet published)"); resetE(); renderHintPick();
+  };
+
+  function editItem(id) {
+    const it = userItems("question").concat(userItems("equation")).find((x) => x.id === id); if (!it) return;
+    if (it.q !== undefined) {
+      $("#addKind button[data-kind=question]").click();
+      $("#aqId").value = it.id; $("#aqModule").value = it.m; $("#aqPart").value = it.part; $("#aqMarks").value = it.marks; $("#aqType").value = it.type;
+      $("#aqText").value = it.q || ""; $("#aqHintTex").value = (it.hintTex || []).join("\n"); $("#aqTip").value = it.tip || ""; $("#aqAns").value = it.ans || "";
+      picked = new Set(it.hints || []); imgs.aqImg = it.img || ""; imgs.aqAnsImg = it.ansImg || ""; showImg("aqImg"); showImg("aqAnsImg"); renderHintPick();
+    } else {
+      $("#addKind button[data-kind=equation]").click();
+      $("#aeId").value = it.id; $("#aeModule").value = it.m; $("#aeTitle").value = it.title; $("#aeTex").value = it.tex || ""; $("#aeNote").value = it.note || "";
+      imgs.aeImg = it.img || ""; showImg("aeImg");
+    }
+    prevs.forEach((p) => p()); window.scrollTo({ top: $(".add-grid").offsetTop - 80, behavior: "smooth" });
+  }
+  function deleteItem(id) {
+    if (!confirm("Remove this item? (Students stop seeing it after you download and upload the file again.)")) return;
+    delete LOCAL.items[id];
+    if (PUB.questions.concat(PUB.equations).some((p) => p.id === id)) LOCAL.deleted.push(id);
+    save("itc-local", LOCAL); rebuild(); renderMyList(); renderHintPick();
+  }
+  function exportList() {
+    return { questions: userItems("question").map(strip), equations: userItems("equation").map(strip) };
+  }
+  function renderMyList() {
+    const qs = userItems("question"), es = userItems("equation"), pending = Object.keys(LOCAL.items).length + LOCAL.deleted.length;
+    $("#addStatus").innerHTML = `${qs.length} question(s), ${es.length} equation(s) added by you. ` +
+      (pending ? `<b style="color:var(--warn)">${pending} change(s) not yet published</b> — download the file and upload it to GitHub.` : `<b style="color:var(--ok)">Everything is published.</b>`);
+    const row = (it, label) => `<div class="my-item"><div class="txt"><span class="badge mod" style="--mc:${MC[it.m]}">M${it.m}</span> <span class="badge">${label}</span>
+        <span class="badge ${it.draft ? "draft" : "mine"}">${it.status === "published" ? "published" : it.status === "edited" ? "edited — not published" : "new — not published"}</span>
+        <div style="margin-top:4px">${it.q !== undefined ? userText((it.q || "(picture)").slice(0, 160)) : esc(it.title)}</div></div>
+        <div class="btns"><button class="btn small ghost" data-edit="${esc(it.id)}">Edit</button><button class="btn small danger" data-del="${esc(it.id)}">Delete</button></div></div>`;
+    $("#myList").innerHTML = qs.map((q) => row(q, "Question")).join("") + es.map((e) => row(e, "Equation")).join("") ||
+      `<div class="empty">Nothing added yet.</div>`;
+    renderMath($("#myList"));
+    $$("[data-edit]").forEach((b) => (b.onclick = () => editItem(b.dataset.edit)));
+    $$("[data-del]").forEach((b) => (b.onclick = () => deleteItem(b.dataset.del)));
+  }
+  function renderAdd() { renderHintPick(); renderMyList(); }
+
+  $("#exportBtn").onclick = () => {
+    const data = exportList();
+    const js = "/* Faculty-added content for the EC600C dashboard.\n   Generated by the 'Add Content' page on " + new Date().toLocaleString() +
+      ".\n   To update: replace this file in the GitHub repo (folder js/). */\nwindow.USER_CONTENT = " + JSON.stringify(data, null, 1) + ";\n";
+    const blob = new Blob([js], { type: "text/javascript" }), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "user-content.js"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const mb = blob.size / 1048576;
+    modal(`<h2>File downloaded ✓</h2><p><b>user-content.js</b> (${mb.toFixed(2)} MB) is in your Downloads folder.</p>
+      <ol class="steps"><li>Open <a href="https://github.com/${REPO}/upload/main/js" target="_blank" rel="noopener">github.com/${REPO}/upload/main/js</a> (sign in if asked).</li>
+      <li>Drag <b>user-content.js</b> from Downloads onto that page.</li><li>Scroll down and press the green <b>Commit changes</b> button.</li>
+      <li>Wait about a minute, then reload this dashboard. Your items will change from “not published” to “added by faculty”.</li></ol>
+      ${mb > 20 ? `<p class="err">The file is large (GitHub's limit is 25 MB). Use smaller pictures or crop them.</p>` : ""}`);
+  };
+  $("#discardBtn").onclick = () => {
+    if (!confirm("Throw away everything that is not yet published?")) return;
+    LOCAL = { items: {}, deleted: [] }; save("itc-local", LOCAL); rebuild(); renderAdd();
+  };
+
+  /* ---------------- start ---------------- */
+  const start = () => show(["overview", "questions", "formulas", "tools", "add"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview");
+  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (v && v !== state.view) show(v); });
+  if (window.katex) start(); else window.addEventListener("load", start);
+})();

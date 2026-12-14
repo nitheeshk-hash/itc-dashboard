@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Information Theory & Coding — EC600C Study Dashboard</title>
+<meta name="description" content="Question bank, formula sheet with hints and calculators for EC600C Information Theory and Coding (S6 ECE).">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231d4ed8'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='serif' font-style='italic'>H</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">H(X)</div>
+    <div>
+      <div class="course-name" id="courseName"></div>
+      <div class="course-meta" id="courseMeta"></div>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-view="overview">Overview</button>
+    <button data-view="questions">Question Bank</button>
+    <button data-view="formulas">Formula Sheet</button>
+    <button data-view="tools">Calculators</button>
+    <button data-view="add">Add Content</button>
+  </nav>
+</header>
+
+<main>
+  <!-- OVERVIEW -->
+  <section class="view" id="view-overview">
+    <div class="hero">
+      <h1>Study dashboard</h1>
+      <p>Pick a module to practise its questions. Every question has a <b>💡 Hints</b> button that shows the exact equations you need, and a worked answer to check yourself.</p>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="module-grid" id="moduleGrid"></div>
+    <div class="card exam-card">
+      <h2>End-semester exam pattern</h2>
+      <div class="exam-grid">
+        <div><div class="big">Part A</div>10 questions · 2 from each of Modules 1–5 · 3 marks each · answer all (30 marks)</div>
+        <div><div class="big">Part B</div>2 questions from each of Modules 1–5 · answer one from each · 14 marks each, max 2 sub-parts (70 marks)</div>
+        <div><div class="big">CIE 50</div>Attendance 10 · Internal exams 25 · Assignment/Quiz/Seminar 10 · Module 6 course project 5</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- QUESTIONS -->
+  <section class="view" id="view-questions">
+    <div class="filters card">
+      <div class="chips" id="qModuleChips"></div>
+      <div class="filter-row">
+        <input type="search" id="qSearch" placeholder="Search questions… (e.g. Huffman, BSC, syndrome)">
+        <select id="qPart"><option value="">Part A + B</option><option value="A">Part A (3 marks)</option><option value="B">Part B (long)</option></select>
+        <select id="qType"><option value="">All types</option><option value="numerical">Numerical</option><option value="theory">Theory</option><option value="derivation">Derivation / proof</option></select>
+        <label class="check"><input type="checkbox" id="qHideDone"> Hide done</label>
+        <button class="btn" id="qRandom">🎲 Random question</button>
+      </div>
+      <div class="progress-line" id="qProgress"></div>
+    </div>
+    <div id="qList" class="q-list"></div>
+  </section>
+
+  <!-- FORMULAS -->
+  <section class="view" id="view-formulas">
+    <div class="filters card">
+      <div class="chips" id="fModuleChips"></div>
+      <div class="filter-row">
+        <input type="search" id="fSearch" placeholder="Search equations… (e.g. capacity, Kraft, syndrome)">
+        <button class="btn ghost" id="fPrint">🖨 Print formula sheet</button>
+      </div>
+    </div>
+    <div id="fList"></div>
+  </section>
+
+  <!-- TOOLS -->
+  <section class="view" id="view-tools">
+    <div class="tool-grid">
+      <div class="card tool">
+        <h3>Entropy & Huffman coder <span class="tag">Module 1</span></h3>
+        <label>Probabilities (comma separated)</label>
+        <input id="tProbs" value="0.4, 0.2, 0.2, 0.1, 0.1">
+        <div class="row"><label>Code alphabet</label>
+          <select id="tD"><option value="2">Binary (D = 2)</option><option value="3">Ternary (D = 3)</option><option value="4">Quaternary (D = 4)</option></select>
+          <button class="btn" id="tHuffGo">Compute</button></div>
+        <div id="tHuffOut" class="tool-out"></div>
+      </div>
+
+      <div class="card tool">
+        <h3>Joint matrix → entropies & mutual information <span class="tag">Module 1</span></h3>
+        <label>Joint probability matrix P(X,Y) — one row per line</label>
+        <textarea id="tJoint" rows="3">0.3 0.1
+0.1 0.5</textarea>
+        <div class="row"><label class="check"><input type="checkbox" id="tJointCond"> This is a channel matrix P(Y|X)</label></div>
+        <div class="row" id="tPxRow" hidden><label>Input probabilities P(X)</label><input id="tPx" value="0.6, 0.4"></div>
+        <button class="btn" id="tJointGo">Compute</button>
+        <div id="tJointOut" class="tool-out"></div>
+      </div>
+
+      <div class="card tool">
+        <h3>Channel capacity <span class="tag">Module 2</span></h3>
+        <div class="sub">Binary symmetric channel</div>
+        <div class="row"><label>Crossover p</label><input id="tBscP" type="number" step="0.01" min="0" max="1" value="0.1"><button class="btn" id="tBscGo">C</button></div>
+        <div id="tBscOut" class="tool-out"></div>
+        <div class="sub">Shannon–Hartley</div>
+        <div class="row"><label>Bandwidth B (Hz)</label><input id="tB" type="number" value="3400"></div>
+        <div class="row"><label>SNR</label><input id="tSnr" type="number" value="30"><select id="tSnrUnit"><option value="db">dB</option><option value="ratio">ratio</option></select></div>
+        <div class="row"><label>S/N₀ (optional, for C∞)</label><input id="tSN0" type="number" placeholder="e.g. 100000"></div>
+        <button class="btn" id="tShGo">Compute</button>
+        <div id="tShOut" class="tool-out"></div>
+      </div>
+
+      <div class="card tool">
+        <h3>Cyclic code encoder / syndrome <span class="tag">Module 4</span></h3>
+        <label>g(x) coefficients, lowest power first (1+x+x³ → 1101)</label>
+        <input id="tG" value="1101">
+        <div class="row"><label>n</label><input id="tN" type="number" value="7"></div>
+        <label>Message bits m₀m₁…m_(k−1)</label>
+        <input id="tM" value="1001">
+        <label>Received r₀…r_(n−1) (optional, for syndrome)</label>
+        <input id="tR" value="1001101">
+        <button class="btn" id="tCycGo">Encode</button>
+        <div id="tCycOut" class="tool-out"></div>
+      </div>
+
+      <div class="card tool">
+        <h3>Convolutional encoder (rate 1/n) <span class="tag">Module 5</span></h3>
+        <label>Generators (comma separated, e.g. 111, 101)</label>
+        <input id="tConvG" value="111, 101">
+        <label>Input bits</label>
+        <input id="tConvM" value="1011">
+        <label class="check"><input type="checkbox" id="tConvFlush" checked> Flush with zeros</label>
+        <button class="btn" id="tConvGo">Encode</button>
+        <div id="tConvOut" class="tool-out"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADD CONTENT -->
+  <section class="view" id="view-add">
+    <div class="card">
+      <h2>Add your own questions, equations and pictures</h2>
+      <ol class="steps">
+        <li>Fill the form below and press <b>Save</b>. It shows up in this dashboard on <b>your</b> computer straight away (marked “not published”).</li>
+        <li>When you are done, press <b>⬇ Download file for website</b>. You get a file called <code>user-content.js</code>.</li>
+        <li>Open <a id="uploadLink" target="_blank" rel="noopener">the upload page on GitHub</a>, drag that file in, and press <b>Commit changes</b>. Students see it within about a minute.</li>
+      </ol>
+    </div>
+
+    <div class="add-grid">
+      <div class="card">
+        <div class="seg" id="addKind">
+          <button data-kind="question" class="on">Question</button>
+          <button data-kind="equation">Equation</button>
+        </div>
+
+        <form id="formQuestion" class="form">
+          <input type="hidden" id="aqId">
+          <div class="row3">
+            <label>Module<select id="aqModule"></select></label>
+            <label>Part<select id="aqPart"><option value="A">A (3 marks)</option><option value="B">B (long)</option></select></label>
+            <label>Marks<input id="aqMarks" type="number" min="1" max="14" value="3"></label>
+          </div>
+          <label>Type<select id="aqType"><option value="numerical">Numerical</option><option value="theory">Theory</option><option value="derivation">Derivation / proof</option></select></label>
+          <label>Question text <span class="help">Put maths between $ signs, e.g. $H(X)=-\sum p\log_2 p$</span>
+            <textarea id="aqText" rows="4" required></textarea></label>
+          <div class="preview" id="aqTextPrev"></div>
+          <label>Picture with the question (optional)<input type="file" id="aqImg" accept="image/*"></label>
+          <div class="img-prev" id="aqImgPrev"></div>
+          <label>Hint equations — tick the ones students need</label>
+          <input type="search" id="aqHintSearch" placeholder="Filter equations…">
+          <div class="hint-pick" id="aqHintPick"></div>
+          <label>Extra hint equation(s) in LaTeX, one per line (optional)<textarea id="aqHintTex" rows="2" placeholder="C = B\log_2(1+S/N)"></textarea></label>
+          <div class="preview" id="aqHintTexPrev"></div>
+          <label>Hint in words (optional)<input id="aqTip" placeholder="e.g. Convert dB to a ratio first"></label>
+          <label>Answer / solution (optional)<textarea id="aqAns" rows="4"></textarea></label>
+          <div class="preview" id="aqAnsPrev"></div>
+          <label>Picture of the answer (optional)<input type="file" id="aqAnsImg" accept="image/*"></label>
+          <div class="img-prev" id="aqAnsImgPrev"></div>
+          <div class="row"><button class="btn" type="submit">Save question</button><button class="btn ghost" type="button" id="aqReset">Clear form</button></div>
+        </form>
+
+        <form id="formEquation" class="form" hidden>
+          <input type="hidden" id="aeId">
+          <label>Module<select id="aeModule"></select></label>
+          <label>Name of the equation<input id="aeTitle" required placeholder="e.g. Capacity of BEC"></label>
+          <label>Equation in LaTeX <span class="help">or upload a picture instead</span><textarea id="aeTex" rows="2" placeholder="C = 1-\alpha"></textarea></label>
+          <div class="symbols" id="aeSymbols"></div>
+          <div class="preview eq-prev" id="aeTexPrev"></div>
+          <label>Picture of the equation (optional)<input type="file" id="aeImg" accept="image/*"></label>
+          <div class="img-prev" id="aeImgPrev"></div>
+          <label>Note (optional)<input id="aeNote" placeholder="When to use it, units…"></label>
+          <div class="row"><button class="btn" type="submit">Save equation</button><button class="btn ghost" type="button" id="aeReset">Clear form</button></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Your content</h3>
+        <div class="status" id="addStatus"></div>
+        <div class="row">
+          <button class="btn" id="exportBtn">⬇ Download file for website</button>
+          <button class="btn ghost" id="discardBtn">Discard unpublished changes</button>
+        </div>
+        <div id="myList"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>EC600C Information Theory and Coding · RSET · Syllabus 2023 admissions · Built for practice — check answers with your faculty.</footer>
+
+<div class="modal" id="modal" hidden><div class="modal-box"><button class="modal-x" id="modalX">✕</button><div id="modalBody"></div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/user-content.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
