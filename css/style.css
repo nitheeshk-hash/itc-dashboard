@@ -291,6 +291,22 @@ html.admin .logo{background:#6d5ce8}
 footer{text-align:center;color:#9a9fae;font-size:12.5px;padding:14px 20px 34px}
 
 
+/* ---------- WhatsApp share ---------- */
+.btn.wa{background:#25d366;border-color:#25d366;color:#fff;display:inline-flex;align-items:center;gap:7px}
+.wa-card select{flex:1}
+.wa-prev{white-space:pre-wrap;font:inherit;font-size:13.5px;background:#e7f7dd;border-radius:12px;padding:10px 12px;margin:10px 0 0;color:#1f2a1a;max-height:240px;overflow:auto}
+.wa-prev:empty{display:none}
+
+/* ---------- install card ---------- */
+.h-install{display:flex;align-items:center;gap:12px;margin:12px 0 0;background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.h-install[hidden]{display:none}
+.h-install img{width:42px;height:42px;border-radius:11px;flex:none}
+.h-install div{flex:1;min-width:0} .h-install b{display:block;font-size:14.5px} .h-install span{font-size:12.5px;color:var(--muted)}
+.h-install-x{background:none;border:0;color:var(--muted);font-size:15px;cursor:pointer;padding:4px}
+.ios-steps{padding-left:20px} .ios-steps li{margin:8px 0}
+.share-ico{display:inline-block;vertical-align:-3px;width:18px;height:18px;stroke:#1c7cf0;fill:none;stroke-width:2}
+@media (display-mode: standalone){ .h-install{display:none!important} body{padding-top:env(safe-area-inset-top)} }
+
 /* ---------- phones ---------- */
 @media (max-width:860px){
   .desk-only{display:none!important}

@@ -11,7 +11,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <script>window.ADMIN_MODE = /[?&]admin\b/.test(location.search); if (ADMIN_MODE) document.documentElement.classList.add("admin");</script>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2324527a'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='serif' font-style='italic'>H</text></svg>">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ITC Practice">
 </head>
 <body>
 <header class="topbar">
@@ -69,6 +74,12 @@
     </div>
 
     <button class="h-review" id="hReview" hidden></button>
+    <div class="h-install" id="hInstall" hidden>
+      <img src="icons/icon-192.png" alt="">
+      <div><b>Install as an app</b><span>One tap from your home screen · works offline</span></div>
+      <button class="btn small" id="installBtn">Install</button>
+      <button class="h-install-x" id="installX" aria-label="Hide">✕</button>
+    </div>
 
     <div class="h-sec"><b>Practise by module</b><span>tap to start</span></div>
     <div class="h-car" id="hMods"></div>
@@ -276,6 +287,13 @@
           <label>Trigger words <span class="help">(optional, comma separated) — if a question contains these, this equation is suggested as a hint</span><input id="aeKeys" placeholder="e.g. erasure, BEC"></label>
           <div class="row"><button class="btn" type="submit">Save equation</button><button class="btn ghost" type="button" id="aeReset">Clear form</button></div>
         </form>
+      </div>
+
+      <div class="card wa-card">
+        <h3>Share Daily Practice on WhatsApp</h3>
+        <p class="help">Sends the day's problems with the website link — pick your class group in WhatsApp.</p>
+        <div class="filter-row"><select id="waDate"></select><button class="btn wa" id="waBtn"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 1.9s.8 2.2.9 2.4c.1.1 1.6 2.5 4 3.5 1.5.6 2.1.7 2.8.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.4-.3z"/></svg>Share on WhatsApp</button></div>
+        <pre class="wa-prev" id="waPrev"></pre>
       </div>
 
       <div class="card">

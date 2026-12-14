@@ -139,6 +139,7 @@
   const notDoneFirst = (list) => list.filter((q) => !DONE.has(q.id)).concat(list.filter((q) => DONE.has(q.id)));
   function renderHome() {
     const h = new Date().getHours();
+    renderInstall();
     $("#hello").textContent = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
     $("#hStreak").textContent = streakNow(); $("#hXp").textContent = PROG.xp;
     $("#hStreakBox").classList.toggle("lit", PROG.last === today());
@@ -688,6 +689,7 @@
     return { questions: userItems("question").map(strip), equations: userItems("equation").map(strip) };
   }
   function renderMyList() {
+    renderWa();
     const qs = userItems("question"), es = userItems("equation"), pending = Object.keys(LOCAL.items).length + LOCAL.deleted.length;
     $("#addStatus").innerHTML = `${qs.length} question(s), ${es.length} equation(s) added by you. ` +
       (pending ? `<b style="color:var(--warn)">${pending} change(s) not yet published</b> — press <b>Publish now</b>.` : `<b style="color:var(--ok)">Everything is published.</b>`) +
@@ -947,6 +949,65 @@
     if (!confirm("Throw away everything that is not yet published?")) return;
     LOCAL = { items: {}, deleted: [] }; save("itc-local", LOCAL); rebuild(); renderAdd();
   };
+
+  /* ---------------- share on WhatsApp (admin) ---------------- */
+  const SITE = "https://nitheeshk-hash.github.io/itc-dashboard/";
+  const SUP = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", n: "ⁿ", "+": "⁺", "-": "⁻" };
+  const SUB = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉" };
+  function plainMath(t) {
+    let x = t;
+    for (let i = 0; i < 3; i++) x = x.replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, "($1)/($2)").replace(/\\(mathbf|mathrm|text|operatorname|boldsymbol)\{([^{}]*)\}/g, "$2");
+    x = x.replace(/\\tfrac(\d)(\d)/g, "$1/$2").replace(/\^\{?([0-9n+-]+)\}?/g, (m, g) => [...g].map((c) => SUP[c] || c).join(""))
+      .replace(/_\{?([0-9]+)\}?/g, (m, g) => [...g].map((c) => SUB[c] || c).join("")).replace(/_\{?([a-z])\}?/gi, "$1")
+      .replace(/\\(log|ln|min|max|sum)/g, "$1").replace(/\\(times|cdot)/g, "×").replace(/\\le\b/g, "≤").replace(/\\ge\b/g, "≥").replace(/\\(alpha|epsilon|varepsilon)/g, "ε")
+      .replace(/\\[,;! ]/g, " ").replace(/[{}]/g, "");
+    return /\\/.test(x) ? "…" : x;
+  }
+  const plainQ = (q) => q.replace(/\$\$?([^$]+)\$\$?/g, (m, t) => plainMath(t)).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  function waMessage(date) {
+    const list = userItems("question").filter((q) => (q.date || "") === date);
+    const mods = [...new Set(list.map((q) => q.m))].sort();
+    const lines = list.map((q, i) => { const t = plainQ(q.q); return `${i + 1}. ${t.length > 160 ? t.slice(0, 157) + "…" : t}`; });
+    return { list, text: `📘 *EC600C Information Theory & Coding*\n*Daily Practice · ${date ? niceDate(date) : "Practice set"}*\n${list.length} problem${list.length > 1 ? "s" : ""} · Module ${mods.join(", ")}\n\n${lines.join("\n\n")}\n\nHints, answers & flashcards here 👇\n${SITE}#dpp` };
+  }
+  function renderWa() {
+    const sel = $("#waDate"); if (!sel) return;
+    const dates = [...new Set(userItems("question").map((q) => q.date || ""))].sort().reverse();
+    const prev = sel.dataset.picked ? sel.value : null;
+    sel.innerHTML = dates.length ? dates.map((d) => `<option value="${d}">${d ? niceDate(d) + (d === today() ? " (today)" : d > today() ? " (scheduled)" : "") : "No date"}</option>`).join("") : `<option value="">No Daily Practice problems yet</option>`;
+    sel.value = prev !== null && dates.includes(prev) ? prev : dates.includes(today()) ? today() : dates.find((d) => d > today()) || dates[0] || "";
+    const { list, text } = waMessage(sel.value);
+    $("#waPrev").textContent = list.length ? text : "";
+    $("#waBtn").disabled = !list.length;
+  }
+  $("#waDate").onchange = () => { $("#waDate").dataset.picked = 1; renderWa(); };
+  $("#waBtn").onclick = () => {
+    const { list, text } = waMessage($("#waDate").value);
+    if (list.some((q) => q.draft)) { toast("Some of these problems are not published yet — press Publish now first"); return; }
+    if ($("#waDate").value > today() && !confirm("These problems are scheduled for a later day, so students can't see them yet. Share anyway?")) return;
+    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+  };
+
+  /* ---------------- install as an app ---------------- */
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
+  let installEvt = null;
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function renderInstall() {
+    const show = !standalone() && !load("itc-install-hide", false) && (installEvt || isIOS);
+    $("#hInstall").hidden = !show;
+  }
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; renderInstall(); });
+  window.addEventListener("appinstalled", () => { installEvt = null; renderInstall(); toast("Installed — find ITC Practice on your home screen"); });
+  $("#installBtn").onclick = async () => {
+    if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderInstall(); return; }
+    modal(`<h2>Install on iPhone / iPad</h2><ol class="ios-steps">
+      <li>Open this page in <b>Safari</b>.</li>
+      <li>Tap the <b>Share</b> button <svg class="share-ico" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> at the bottom.</li>
+      <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
+      <p class="help">The ITC Practice icon then appears on your home screen.</p>`);
+  };
+  $("#installX").onclick = () => { save("itc-install-hide", true); renderInstall(); };
 
   /* ---------------- start ---------------- */
   const start = () => show(["home", "overview", "questions", "dpp", "formulas", "tools", "add"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
