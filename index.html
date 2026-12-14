@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<script>window.ADMIN_MODE = /[?&]admin\b/.test(location.search); if (ADMIN_MODE) document.documentElement.classList.add("admin");</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231d4ed8'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='serif' font-style='italic'>H</text></svg>">
 </head>
 <body>
@@ -21,11 +22,11 @@
     </div>
   </div>
   <nav class="tabs" id="tabs">
-    <button data-view="overview">Overview</button>
+    <button data-view="add" class="admin-only">✏️ Add & Publish</button>
     <button data-view="questions">Question Bank</button>
     <button data-view="formulas">Formula Sheet</button>
     <button data-view="tools">Calculators</button>
-    <button data-view="add">Add Content</button>
+    <button data-view="overview">Syllabus</button>
   </nav>
 </header>
 
@@ -33,7 +34,7 @@
   <!-- OVERVIEW -->
   <section class="view" id="view-overview">
     <div class="hero">
-      <h1>Study dashboard</h1>
+      <h1>Syllabus & progress</h1>
       <p>Pick a module to practise its questions. Every question has a <b>💡 Hints</b> button that shows the exact equations you need, and a worked answer to check yourself.</p>
       <div class="stats" id="stats"></div>
     </div>
@@ -142,9 +143,10 @@
   <!-- ADD CONTENT -->
   <section class="view" id="view-add">
     <div class="card">
-      <h2>Add your own questions, equations and pictures</h2>
+      <h2>Admin — add questions, equations and pictures</h2>
       <ol class="steps">
         <li>Fill the form below and press <b>Save</b>. It shows up in this dashboard on <b>your</b> computer straight away (marked “not published”).</li>
+        <li>Stuck on an answer? Press <b>✨ Solve with AI</b> — it reads the question (or its picture), writes a worked answer, a hint and picks the hint equations. Check it, edit if needed, then Save.</li>
         <li>When you are ready, press <b>🚀 Publish now</b>. Students see it within about a minute.</li>
         <li>The first time only, the page asks for a <b>publishing key</b> from GitHub and shows you how to make one (about 2 minutes).</li>
       </ol>
@@ -170,6 +172,8 @@
           <div class="preview" id="aqTextPrev"></div>
           <label>Picture with the question (optional)<input type="file" id="aqImg" accept="image/*"></label>
           <div class="img-prev" id="aqImgPrev"></div>
+          <div class="ai-bar"><button class="btn ai" type="button" id="aiSolve">✨ Solve with AI</button>
+            <span class="help" id="aiMsg">Fills in the answer, hint and hint equations for you to check.</span></div>
           <label>Hint equations — tick the ones students need</label>
           <input type="search" id="aqHintSearch" placeholder="Filter equations…">
           <div class="hint-pick" id="aqHintPick"></div>
@@ -206,6 +210,11 @@
           <button class="btn ghost" id="discardBtn">Discard unpublished changes</button>
         </div>
         <div id="myList"></div>
+      </div>
+      <div class="card">
+        <h3>✨ AI assistant settings</h3>
+        <p class="help">Uses Claude (by Anthropic). Needs an Anthropic API key — about a few US cents per question solved. The key is kept only in this browser.</p>
+        <div id="aiKeyState"></div>
       </div>
     </div>
   </section>

@@ -80,11 +80,13 @@
   const saveDone = () => save("itc-done", [...DONE]);
 
   /* ---------------- state & navigation ---------------- */
-  const state = { view: "overview", qMod: 0, fMod: 0, qEq: null };
+  const state = { view: "questions", qMod: 0, fMod: 0, qEq: null };
   $("#courseName").textContent = `${COURSE.code} · ${COURSE.name}`;
   $("#courseMeta").textContent = `${COURSE.sem} · ${COURSE.credits}`;
 
+  const DEFAULT_VIEW = window.ADMIN_MODE ? "add" : "questions";
   function show(view) {
+    if (view === "add" && !window.ADMIN_MODE) view = "questions";
     state.view = view;
     $$(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + view));
     $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
@@ -501,7 +503,7 @@
     $$("[data-edit]").forEach((b) => (b.onclick = () => editItem(b.dataset.edit)));
     $$("[data-del]").forEach((b) => (b.onclick = () => deleteItem(b.dataset.del)));
   }
-  function renderAdd() { renderHintPick(); renderMyList(); }
+  function renderAdd() { renderHintPick(); renderMyList(); renderAiKey(); }
 
   $("#exportBtn").onclick = () => {
     const data = exportList();
@@ -607,13 +609,108 @@
   }
   $("#publishBtn").onclick = publishNow;
 
+  /* ---------- ✨ AI assistant (admin only): solve a question with Claude ---------- */
+  const aiKey = () => localStorage.getItem("itc-ai-key") || "";
+  function renderAiKey() {
+    const box = $("#aiKeyState"); if (!box) return;
+    if (aiKey()) {
+      box.innerHTML = `<div class="status">✓ AI key saved on this computer.</div><button class="btn small danger" id="aiForget">Remove AI key</button>`;
+      $("#aiForget").onclick = () => { localStorage.removeItem("itc-ai-key"); renderAiKey(); };
+    } else {
+      box.innerHTML = `<ol class="steps"><li>Sign in at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com → API keys</a> (add a little credit under Billing first).</li>
+        <li>Press <b>Create key</b>, name it “ITC dashboard”, copy it (starts with <code>sk-ant-</code>).</li><li>Paste it here:</li></ol>
+        <input id="aiKeyIn" type="password" placeholder="sk-ant-…" autocomplete="off"><div class="row" style="display:flex;margin-top:8px"><button class="btn small" id="aiKeySave">Save AI key</button></div>`;
+      $("#aiKeySave").onclick = () => { const k = $("#aiKeyIn").value.trim(); if (!k) return; localStorage.setItem("itc-ai-key", k); renderAiKey(); toast("AI key saved"); };
+    }
+  }
+  let sdkPromise = null;
+  const loadSdk = () => (sdkPromise ||= import("https://esm.sh/@anthropic-ai/sdk").then((m) => m.default));
+
+  async function aiSolve() {
+    if (!aiKey()) { toast("Add your AI key first (box on the right)"); $("#aiKeyState").scrollIntoView({ behavior: "smooth" }); return; }
+    const text = $("#aqText").value.trim(), img = imgs.aqImg;
+    if (!text && !img) { toast("Type the question or add its picture first"); return; }
+    const btn = $("#aiSolve"), msg = $("#aiMsg");
+    btn.disabled = true; btn.textContent = "✨ Thinking…"; msg.textContent = "This can take up to a minute for long questions.";
+    try {
+      const Anthropic = await loadSdk();
+      const client = new Anthropic({ apiKey: aiKey(), dangerouslyAllowBrowser: true });
+      const ids = ALL_EQ.map((e) => e.id);
+      const catalog = ALL_EQ.map((e) => `${e.id} (Module ${e.m}) — ${e.title}: ${e.tex || "(picture)"}`).join("\n");
+      const mod = MODULES.find((m) => m.n === +$("#aqModule").value);
+      const content = [];
+      if (img) {
+        const [, mt, data] = img.match(/^data:(image\/[\w+]+);base64,(.*)$/) || [];
+        if (data) content.push({ type: "image", source: { type: "base64", media_type: mt, data } });
+      }
+      content.push({ type: "text", text:
+        `Course: EC600C Information Theory and Coding (B.Tech ECE, Semester VI).\n` +
+        `Module ${mod.n}: ${mod.title}. Topics: ${mod.topics.join("; ")}.\n` +
+        `Exam slot: Part ${$("#aqPart").value}, ${$("#aqMarks").value} marks.\n\n` +
+        (text ? `Question:\n${text}\n` : `The question is in the attached picture.\n`) +
+        (img && text ? `A picture belonging to the question is attached.\n` : "") +
+        `\nEquation catalog (choose hint_ids only from these ids):\n${catalog}` });
+
+      const response = await client.beta.messages.create({
+        model: "claude-opus-5-5",
+        max_tokens: 16000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: {
+          effort: "high",
+          format: { type: "json_schema", schema: {
+            type: "object", additionalProperties: false,
+            required: ["question", "type", "tip", "answer", "hint_ids", "extra_hint_tex"],
+            properties: {
+              question: { type: "string" },
+              type: { type: "string", enum: ["numerical", "theory", "derivation"] },
+              tip: { type: "string" },
+              answer: { type: "string" },
+              hint_ids: { type: "array", items: { type: "string", enum: ids } },
+              extra_hint_tex: { type: "array", items: { type: "string" } },
+            },
+          } },
+        },
+        system:
+          "You are an experienced professor of Information Theory and Coding preparing a question bank for engineering students. " +
+          "Solve the question correctly and show the working an examiner expects for the given marks (3 marks: short; 14 marks: full steps). " +
+          "Write all maths as LaTeX between single $ signs; use plain text and line breaks for structure, no HTML or Markdown. " +
+          "question: the question text, cleaned up, with maths in $...$ (transcribe it exactly if it is in a picture). " +
+          "tip: one short sentence telling the student how to start, without giving the answer. " +
+          "hint_ids: the 1-5 catalog equations a student needs. extra_hint_tex: needed formulas missing from the catalog, as bare LaTeX without $ signs (empty if none). " +
+          "If the question is unclear or data is missing, say so at the start of the answer and state the assumption you made.",
+        messages: [{ role: "user", content }],
+      });
+      if (response.stop_reason === "refusal") throw new Error("The AI declined to answer this question.");
+      if (response.stop_reason === "max_tokens") throw new Error("The answer was too long — try splitting the question.");
+      const block = response.content.find((b) => b.type === "text");
+      const out = JSON.parse(block.text);
+
+      if (!text) $("#aqText").value = out.question;
+      $("#aqType").value = out.type;
+      if (out.tip) $("#aqTip").value = out.tip;
+      $("#aqAns").value = out.answer;
+      if (out.extra_hint_tex.length) $("#aqHintTex").value = out.extra_hint_tex.join("\n");
+      picked = new Set(out.hint_ids.filter((id) => EQ[id]));
+      renderHintPick(); prevs.forEach((p) => p());
+      msg.innerHTML = "<b>Done.</b> Check the answer below and correct anything before you Save.";
+    } catch (e) {
+      const st = e && e.status;
+      msg.innerHTML = `<span class="err">${esc(st === 401 ? "The AI key was not accepted — remove it and paste it again." :
+        st === 429 ? "Too many requests just now — wait a minute and try again." :
+        st === 400 && /credit|balance/i.test(e.message) ? "Your Anthropic account has no credit — add some under Billing." :
+        "AI failed: " + (e.message || e))}</span>`;
+    } finally { btn.disabled = false; btn.textContent = "✨ Solve with AI"; }
+  }
+  $("#aiSolve").onclick = aiSolve;
+
   $("#discardBtn").onclick = () => {
     if (!confirm("Throw away everything that is not yet published?")) return;
     LOCAL = { items: {}, deleted: [] }; save("itc-local", LOCAL); rebuild(); renderAdd();
   };
 
   /* ---------------- start ---------------- */
-  const start = () => show(["overview", "questions", "formulas", "tools", "add"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview");
+  const start = () => show(["overview", "questions", "formulas", "tools", "add"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
   window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (v && v !== state.view) show(v); });
   if (window.katex) start(); else window.addEventListener("load", start);
 })();
