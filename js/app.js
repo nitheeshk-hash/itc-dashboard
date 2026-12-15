@@ -350,39 +350,8 @@
         ${stepsHTML(d.steps)}
         ${d.result ? `<div class="dv-result"><span>Result</span><div class="math" data-tex="${esc(d.result)}"></div></div>` : ""}
         ${(d.imgs || []).map((src) => `<img class="qimg" src="${src}" alt="derivation page">`).join("")}
-        ${(d.files || []).map((f) => fileHTML(f, true)).join("")}
       </div>
     </div>`;
-  }
-  /* ---- attached PDF / Word files. Unpublished ones live in this browser's file store (IndexedDB): src "idb:<key>" ---- */
-  const isPdf = (f) => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name);
-  const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB");
-  function fileHTML(f, embed) {
-    const pdf = isPdf(f), local = f.src.startsWith("idb:");
-    const at = local ? `data-idb="${esc(f.src.slice(4))}" href="#"` : `href="${esc(f.src)}"`;
-    return `<div class="dv-file"><div class="dv-file-row"><span class="dv-ext ${pdf ? "pdf" : "doc"}">${pdf ? "PDF" : "WORD"}</span>
-      <span class="dv-fname">${esc(f.name)}${f.size ? ` <small>${fmtSize(f.size)}</small>` : ""}</span>
-      <a class="btn small" ${at} target="_blank" rel="noopener"${pdf ? "" : ` download="${esc(f.name)}"`}>${pdf ? "Open" : "Download"}</a></div>
-      ${embed && pdf ? `<iframe class="dv-pdf" title="${esc(f.name)}" ${local ? `data-idbsrc="${esc(f.src.slice(4))}"` : `src="${esc(f.src)}#view=FitH"`} loading="lazy"></iframe>` : ""}</div>`;
-  }
-  const IDB = {
-    db: null,
-    open() { return (this.db ||= new Promise((res, rej) => { const r = indexedDB.open("itc-files", 1); r.onupgradeneeded = () => r.result.createObjectStore("f"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
-    async run(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction("f", mode), q = fn(tx.objectStore("f")); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); }); },
-    put(k, v) { return this.run("readwrite", (s) => s.put(v, k)); },
-    get(k) { return this.run("readonly", (s) => s.get(k)); },
-    del(k) { return this.run("readwrite", (s) => s.delete(k)); },
-    keys() { return this.run("readonly", (s) => s.getAllKeys()); },
-  };
-  const blobUrls = {};
-  async function hydrateFiles(root) {
-    for (const el of $$("[data-idb],[data-idbsrc]", root)) {
-      const k = el.dataset.idb || el.dataset.idbsrc;
-      try {
-        if (!blobUrls[k]) { const b = await IDB.get(k); if (!b) continue; blobUrls[k] = URL.createObjectURL(b); }
-        if (el.dataset.idb) el.href = blobUrls[k]; else el.src = blobUrls[k];
-      } catch { /* file store unavailable */ }
-    }
   }
   const dvOpen = new Set();
   function renderDerivations() {
@@ -401,7 +370,7 @@
       dvOpen.has(id) ? dvOpen.delete(id) : dvOpen.add(id);
       card.classList.toggle("open", dvOpen.has(id)); b.textContent = dvOpen.has(id) ? "Hide steps" : "Show derivation";
     }));
-    renderMath($("#dvList")); hydrateFiles($("#dvList"));
+    renderMath($("#dvList"));
   }
   $("#dvSearch").oninput = renderDerivations;
   $("#dvOpenAll").onclick = () => {
@@ -699,22 +668,6 @@
     $("#adImgsPrev").innerHTML = derImgs.map((src, i) => `<div class="dv-thumb"><img src="${src}"><button type="button" class="btn small danger" data-rmder="${i}">Remove</button></div>`).join("");
     $$("[data-rmder]").forEach((b) => (b.onclick = () => { derImgs.splice(+b.dataset.rmder, 1); showDerImgs(); }));
   }
-  let derFiles = [];
-  function showDerFiles() {
-    $("#adFilesPrev").innerHTML = derFiles.map((f, i) => `<div class="dv-thumb-f">${fileHTML(f, false)}<button type="button" class="btn small danger" data-rmfile="${i}">Remove</button></div>`).join("");
-    $$("[data-rmfile]").forEach((b) => (b.onclick = () => { derFiles.splice(+b.dataset.rmfile, 1); showDerFiles(); }));
-    hydrateFiles($("#adFilesPrev"));
-  }
-  $("#adFiles").onchange = async (e) => {
-    for (const file of e.target.files) {
-      if (!/\.(pdf|docx?)$/i.test(file.name)) { toast(file.name + " is not a PDF or Word file"); continue; }
-      if (file.size > 25 * 1048576) { toast(file.name + " is larger than 25 MB — please compress it"); continue; }
-      const key = newId("f");
-      try { await IDB.put(key, file); } catch { toast("Could not store " + file.name + " in this browser"); continue; }
-      derFiles.push({ name: file.name, type: file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/msword"), size: file.size, src: "idb:" + key });
-    }
-    e.target.value = ""; showDerFiles();
-  };
   $("#adImgs").onchange = async (e) => {
     for (const file of e.target.files) { try { derImgs.push(await readImage(file)); } catch { toast("Could not read " + file.name); } }
     e.target.value = ""; showDerImgs();
@@ -768,7 +721,7 @@
     imgs.aqImg = imgs.aqAnsImg = ""; showImg("aqImg"); showImg("aqAnsImg"); prevs.forEach((p) => p()); renderHintPick();
   }
   function resetE() { $("#formEquation").reset(); $("#aeId").value = ""; imgs.aeImg = ""; showImg("aeImg"); prevs.forEach((p) => p()); }
-  function resetD() { $("#formDerivation").reset(); $("#adId").value = ""; derImgs = []; showDerImgs(); derFiles = []; showDerFiles(); prevs.forEach((p) => p()); }
+  function resetD() { $("#formDerivation").reset(); $("#adId").value = ""; derImgs = []; showDerImgs(); prevs.forEach((p) => p()); }
   $("#aqReset").onclick = resetQ; $("#aeReset").onclick = resetE; $("#adReset").onclick = resetD;
 
   function commit(item) {
@@ -797,8 +750,8 @@
   $("#formDerivation").onsubmit = (e) => {
     e.preventDefault();
     const item = { kind: "derivation", id: $("#adId").value || newId("ud"), m: +$("#adModule").value, marks: +$("#adMarks").value || 0,
-      title: $("#adTitle").value.trim(), goal: $("#adGoal").value.trim(), steps: $("#adSteps").value.trim(), result: $("#adResult").value.trim(), imgs: derImgs.slice(), files: derFiles.slice() };
-    if (!item.steps && !item.imgs.length && !item.files.length) { toast("Type the steps, or add photos or a document"); return; }
+      title: $("#adTitle").value.trim(), goal: $("#adGoal").value.trim(), steps: $("#adSteps").value.trim(), result: $("#adResult").value.trim(), imgs: derImgs.slice() };
+    if (!item.steps && !item.imgs.length) { toast("Type the steps or add photos of the derivation"); return; }
     try { commit(item); } catch { toast("Browser storage is full — publish first, or use fewer/smaller photos"); return; }
     toast("Derivation saved (not yet published)"); resetD();
   };
@@ -809,7 +762,7 @@
       $("#addKind button[data-kind=derivation]").click();
       $("#adId").value = it.id; $("#adModule").value = it.m; $("#adMarks").value = it.marks || ""; $("#adTitle").value = it.title || "";
       $("#adGoal").value = it.goal || ""; $("#adSteps").value = it.steps || ""; $("#adResult").value = it.result || "";
-      derImgs = (it.imgs || []).slice(); showDerImgs(); derFiles = (it.files || []).map((f) => ({ ...f })); showDerFiles();
+      derImgs = (it.imgs || []).slice(); showDerImgs();
     } else if (it.q !== undefined) {
       $("#addKind button[data-kind=question]").click();
       $("#aqId").value = it.id; $("#aqModule").value = it.m; $("#aqPart").value = it.part; $("#aqMarks").value = it.marks; $("#aqType").value = it.type;
@@ -849,14 +802,7 @@
     $$("[data-del]").forEach((b) => (b.onclick = () => deleteItem(b.dataset.del)));
   }
   function renderAdd() {
-    renderClassState(); renderHintPick(); renderMyList(); renderAiKey(); cleanFileStore(); }
-  // forget stored copies of documents that are no longer needed (published or deleted)
-  async function cleanFileStore() {
-    try {
-      const keep = new Set(JSON.stringify([LOCAL, PUB, derFiles]).match(/idb:[\w-]+/g) || []);
-      for (const k of await IDB.keys()) if (!keep.has("idb:" + k)) await IDB.del(k);
-    } catch { /* ignore */ }
-  }
+    renderClassState(); renderHintPick(); renderMyList(); renderAiKey(); }
 
   $("#exportBtn").onclick = () => {
     const data = exportList();
@@ -943,16 +889,6 @@
           await gh("/contents/" + path, { method: "PUT", body: { message: "Add picture for " + it.id, content: v.split(",")[1] } });
           shown[path] = v; it.imgs[i] = path;
         }
-        if (Array.isArray(it.files)) for (const fl of it.files) {
-          if (!fl.src.startsWith("idb:")) continue;
-          const blob = await IDB.get(fl.src.slice(4));
-          if (!blob) throw new Error(`The document “${fl.name}” is no longer stored in this browser — remove it from the derivation and attach it again.`);
-          const safe = fl.name.replace(/[^\w.-]+/g, "-").replace(/-+/g, "-").slice(-80);
-          const path = `files/${it.id}-${Date.now().toString(36)}-${safe}`;
-          btn.textContent = `Uploading ${fl.name}…`;
-          await gh("/contents/" + path, { method: "PUT", body: { message: "Add document for " + it.id, content: await blobB64(blob) } });
-          shown[path] = fl.src; fl.src = path;
-        }
       }
       // 3. apply this computer's changes on top of what's on GitHub
       const del = new Set(LOCAL.deleted);
@@ -972,7 +908,6 @@
       display.questions.concat(display.equations, display.derivations).forEach((x) => {
         ["img", "ansImg"].forEach((f) => { if (shown[x[f]]) x[f] = shown[x[f]]; });
         if (x.imgs) x.imgs = x.imgs.map((p) => shown[p] || p);
-        if (x.files) x.files.forEach((fl) => { if (shown[fl.src]) fl.src = shown[fl.src]; });
       });
       try { save("itc-pending-pub", display); } catch { /* storage full: fine, site catches up in a minute */ }
       PUB = display; LOCAL = { items: {}, deleted: [] }; save("itc-local", LOCAL); rebuild(); renderAdd();
@@ -1124,7 +1059,7 @@
   async function aiDerivation() {
     if (!aiKey()) { toast("Add your AI key first (box on the right)"); $("#aiKeyState").scrollIntoView({ behavior: "smooth" }); return; }
     const title = $("#adTitle").value.trim(), goal = $("#adGoal").value.trim(), rough = $("#adSteps").value.trim();
-    if (!title && !goal && !derImgs.length && !derFiles.length) { toast("Type a title, or add photos or a document first"); return; }
+    if (!title && !goal && !derImgs.length) { toast("Type a title or add photos first"); return; }
     const btn = $("#aiDer"), msg = $("#aiDerMsg");
     btn.disabled = true; btn.textContent = "Thinking…"; msg.textContent = "This can take up to a minute.";
     try {
@@ -1136,20 +1071,7 @@
         const [, mt, data] = img.match(/^data:(image\/[\w+]+);base64,(.*)$/) || [];
         if (data) content.push({ type: "image", source: { type: "base64", media_type: mt, data } });
       }
-      let docText = "";
-      for (const fl of derFiles) {
-        const blob = fl.src.startsWith("idb:") ? await IDB.get(fl.src.slice(4)) : await fetch(fl.src).then((r) => (r.ok ? r.blob() : null));
-        if (!blob) continue;
-        if (isPdf(fl)) {
-          if (blob.size > 30 * 1048576) throw new Error(fl.name + " is too large for the AI to read (over 30 MB).");
-          content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: await blobB64(blob) } });
-        } else if (/\.docx$/i.test(fl.name) && window.mammoth) {
-          const r = await mammoth.extractRawText({ arrayBuffer: await blob.arrayBuffer() });
-          docText += `\n--- Text of the Word document “${fl.name}” (equations made with the Word equation editor may be missing) ---\n${r.value.slice(0, 60000)}\n`;
-        }
-      }
-      content.push({ type: "text", text: `Course: EC600C Information Theory and Coding (B.Tech ECE, Semester VI).\nModule ${mod.n}: ${mod.title}. Topics: ${mod.topics.join("; ")}.\n` + docText +
-        (derFiles.some(isPdf) ? "The faculty's PDF of this derivation is attached — follow its method and notation.\n" : "") +
+      content.push({ type: "text", text: `Course: EC600C Information Theory and Coding (B.Tech ECE, Semester VI).\nModule ${mod.n}: ${mod.title}. Topics: ${mod.topics.join("; ")}.\n` +
         (marks ? `Exam weight: ${marks} marks.\n` : "") + (title ? `Title: ${title}\n` : "") + (goal ? `What to derive: ${goal}\n` : "") +
         (rough ? `The faculty's rough notes (keep their approach):\n${rough}\n` : "") + (derImgs.length ? "Photos of a handwritten derivation are attached — transcribe and tidy it, keeping its method.\n" : "") });
       const response = await client.beta.messages.create({
@@ -1183,6 +1105,82 @@
     } finally { btn.disabled = false; btn.textContent = "Write it with AI"; }
   }
   $("#aiDer").onclick = aiDerivation;
+
+  /* ---- convert a PDF / Word document into typed derivation(s). The file is only read here, never published. ---- */
+  const fileB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(",")[1]); fr.onerror = rej; fr.readAsDataURL(file); });
+  function fillDerForm(d) {
+    $("#adId").value = d.id || ""; $("#adModule").value = d.m; $("#adMarks").value = d.marks || "";
+    $("#adTitle").value = d.title || ""; $("#adGoal").value = d.goal || ""; $("#adSteps").value = d.steps || ""; $("#adResult").value = d.result || "";
+    prevs.forEach((p) => p());
+  }
+  async function convertDoc(file) {
+    const msg = $("#adDocMsg"), input = $("#adDoc");
+    if (!aiKey()) { msg.innerHTML = `<span class="err">Converting needs the AI key — add it in the “AI assistant settings” box, then choose the file again.</span>`; $("#aiKeyState").scrollIntoView({ behavior: "smooth" }); return; }
+    const pdf = /\.pdf$/i.test(file.name), docx = /\.docx$/i.test(file.name);
+    if (!pdf && !docx) { msg.innerHTML = `<span class="err">Please choose a PDF or a .docx Word file. (For an old .doc file, open it in Word and “Save As” .docx or PDF.)</span>`; return; }
+    if (file.size > 30 * 1048576) { msg.innerHTML = `<span class="err">That file is over 30 MB — too large for the AI. Split it or save a smaller copy.</span>`; return; }
+    input.disabled = true; msg.innerHTML = `<b>Reading “${esc(file.name)}”…</b> This can take 1–3 minutes for a long document. Keep this page open.`;
+    try {
+      const Anthropic = await loadSdk();
+      const client = new Anthropic({ apiKey: aiKey(), dangerouslyAllowBrowser: true });
+      const content = [];
+      if (pdf) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: await fileB64(file) } });
+      else {
+        if (!window.mammoth) throw new Error("The Word reader did not load — check the internet connection and reload the page.");
+        const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+        if (!r.value.trim()) throw new Error("No text found in that Word file. Save it as PDF and try again.");
+        content.push({ type: "text", text: `Text of the Word document (equations typed with Word's equation editor may be garbled or missing — rebuild them from context):\n\n${r.value.slice(0, 120000)}` });
+      }
+      content.push({ type: "text", text: `Course: EC600C Information Theory and Coding (B.Tech ECE, Semester VI). Modules:\n` +
+        MODULES.map((m) => `${m.n}. ${m.title}: ${m.topics.join("; ")}`).join("\n") +
+        `\n\nThe faculty uploaded this document of derivations. Convert it for the course website.` });
+      const stream = client.beta.messages.stream({
+        model: "claude-opus-5-5", max_tokens: 48000,
+        betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+        output_config: { effort: "high", format: { type: "json_schema", schema: {
+          type: "object", additionalProperties: false, required: ["derivations"],
+          properties: { derivations: { type: "array", items: {
+            type: "object", additionalProperties: false, required: ["module", "marks", "title", "goal", "steps", "result"],
+            properties: { module: { type: "integer", enum: [1, 2, 3, 4, 5, 6] }, marks: { type: "integer" }, title: { type: "string" }, goal: { type: "string" },
+              steps: { type: "array", items: { type: "string" } }, result: { type: "string" } } } } },
+        } } },
+        system: "You convert a lecturer's document (PDF or Word) of Information Theory and Coding derivations into structured web entries. " +
+          "Faithfully transcribe the document's own derivations — keep its method, order, notation and wording; do not invent a different proof, " +
+          "only fix obvious typos and fill in a step if it is clearly missing. Make one entry per separate derivation or proof in the document. " +
+          "module: the course module it belongs to. marks: the marks if the document states them, else 0. title: short name. " +
+          "goal: one sentence stating what is derived or proved, maths in $...$. " +
+          "steps: ordered list; each item is ONE step: either a short sentence of reasoning with inline maths in $...$, or a single displayed equation written as $$...$$ and nothing else. " +
+          "If the document has a figure, describe in one step what it shows. Use KaTeX-compatible LaTeX, no HTML or Markdown, no step numbers. " +
+          "result: the final result as bare LaTeX without $ signs (empty if none). If the document contains no derivations, return an empty list.",
+        messages: [{ role: "user", content }],
+      });
+      stream.on("text", () => { msg.innerHTML = `<b>Writing the steps…</b> Keep this page open.`; });
+      const response = await stream.finalMessage();
+      if (response.stop_reason === "refusal") throw new Error("The AI declined this document.");
+      if (response.stop_reason === "max_tokens") throw new Error("The document is too long to convert in one go — split it into smaller PDFs (a few derivations each).");
+      const out = JSON.parse(response.content.find((b) => b.type === "text").text).derivations;
+      if (!out.length) throw new Error("No derivations were found in that document.");
+      const items = out.map((d) => ({ kind: "derivation", id: newId("ud"), m: d.module, marks: d.marks || 0, title: d.title, goal: d.goal,
+        steps: d.steps.map((x) => x.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean).join("\n"), result: d.result, imgs: [] }));
+      if (items.length === 1) {
+        resetD(); fillDerForm({ ...items[0], id: "" });
+        msg.innerHTML = `<b>Done.</b> The derivation is typed into the form below — check every step in the preview, then press <b>Save derivation</b>.`;
+      } else {
+        items.forEach((it) => (LOCAL.items[it.id] = it)); save("itc-local", LOCAL); rebuild(); renderMyList();
+        resetD(); fillDerForm(items[0]);
+        msg.innerHTML = `<b>Done — found ${items.length} derivations.</b> Each is saved as its own entry (not yet published) in <b>Your content</b>. The first one is open below; open the others with <b>Edit</b>, check them, then press <b>Publish now</b>.`;
+      }
+      window.scrollTo({ top: $("#adTitle").getBoundingClientRect().top + scrollY - 120, behavior: "smooth" });
+    } catch (e) {
+      const st = e && e.status;
+      msg.innerHTML = `<span class="err">${esc(st === 401 ? "The AI key was not accepted — remove it and paste it again." :
+        st === 429 ? "Too many requests just now — wait a minute and try again." :
+        st === 400 && /credit|balance/i.test(e.message) ? "Your Anthropic account has no credit — add some under Billing." :
+        st === 413 || /too large|exceed/i.test((e && e.message) || "") ? "The document is too large for the AI — split it into smaller files." :
+        "Could not convert: " + ((e && e.message) || e))}</span>`;
+    } finally { input.disabled = false; }
+  }
+  $("#adDoc").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) convertDoc(f); };
 
   $("#discardBtn").onclick = () => {
     if (!confirm("Throw away everything that is not yet published?")) return;
