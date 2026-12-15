@@ -1,6 +1,6 @@
 /* Offline support. Own files: network first (always fresh when online), saved copy when offline.
    Fonts & maths library from CDNs: saved copy first (they never change). */
-const CACHE = "itc-v2";
+const CACHE = "itc-v3";
 const SHELL = ["./", "index.html", "css/style.css", "js/data.js", "js/app.js", "js/user-content.js", "manifest.webmanifest", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

@@ -424,3 +424,18 @@ html:not(.teacher) .teacher-only{display:none!important}
   #view-formulas{display:block!important}
   .eq{break-inside:avoid;background:#fff;color:#000;border-color:#ccc}
 }
+
+/* ---------- derivations ---------- */
+.dv-title{margin:0 0 6px;font-size:18px;line-height:1.35}
+.dv-goal{color:var(--text2);line-height:1.6;overflow-x:auto}
+.dv .dv-body{display:none;margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.dv.open .dv-body{display:block}
+.dv-step,.der-prev .dv-step{display:flex;gap:12px;align-items:flex-start;line-height:1.65;margin:6px 0}
+.dv-step>div{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden}
+.dv-n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--surf2);color:var(--text2);font-size:12px;font-weight:800;display:grid;place-items:center;margin-top:2px}
+.dv-eq{overflow-x:auto;overflow-y:hidden;margin:4px 0 4px 36px;padding:2px 0}
+.dv-result{margin-top:14px;border:2px solid var(--mc);border-radius:14px;padding:8px 14px;overflow-x:auto}
+.dv-result span{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.dv-thumb{display:inline-flex;flex-direction:column;gap:6px;margin:6px 8px 0 0;vertical-align:top}
+.dv-thumb img{max-width:160px;max-height:160px;border-radius:8px;border:1px solid var(--line)}
+@media (max-width:860px){ .dv-eq{margin-left:0} }

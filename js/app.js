@@ -35,10 +35,13 @@
   $("#modal").onclick = (e) => { if (e.target.id === "modal") $("#modal").hidden = true; };
 
   /* ---------------- content model ---------------- */
-  let PUB = Object.assign({ questions: [], equations: [], updated: 0 }, window.USER_CONTENT || {});
+  let PUB = Object.assign({ questions: [], equations: [], derivations: [], updated: 0 }, window.USER_CONTENT || {});
+  const LISTKEY = { question: "questions", equation: "equations", derivation: "derivations" };
+  const kindOf = (it) => it.kind || (it.steps !== undefined ? "derivation" : it.q !== undefined ? "question" : "equation");
   // right after "Publish now", GitHub Pages needs ~1 min to rebuild: show this browser's freshly published copy meanwhile
   const PENDING = load("itc-pending-pub", null);
   if (PENDING && PENDING.updated > (PUB.updated || 0)) PUB = PENDING; else localStorage.removeItem("itc-pending-pub");
+  PUB.derivations = PUB.derivations || [];
   let LOCAL = load("itc-local", { items: {}, deleted: [] });
   const strip = (o) => { const c = { ...o }; delete c.kind; delete c.draft; delete c.mine; delete c.status; return c; };
 
@@ -47,6 +50,7 @@
     const pubAll = {};
     PUB.questions.forEach((q) => (pubAll[q.id] = q));
     PUB.equations.forEach((e) => (pubAll[e.id] = e));
+    PUB.derivations.forEach((d) => (pubAll[d.id] = d));
     for (const id of Object.keys(LOCAL.items)) {
       if (pubAll[id] && JSON.stringify(pubAll[id]) === JSON.stringify(strip(LOCAL.items[id]))) delete LOCAL.items[id];
     }
@@ -55,7 +59,7 @@
   })();
 
   function userItems(kind) {
-    const pubList = kind === "question" ? PUB.questions : PUB.equations;
+    const pubList = PUB[LISTKEY[kind]];
     const out = [];
     for (const p of pubList) {
       if (LOCAL.deleted.includes(p.id)) continue;
@@ -68,13 +72,14 @@
     }
     return out;
   }
-  let ALL_EQ = [], ALL_Q = [], EQ = {};
+  let ALL_EQ = [], ALL_Q = [], ALL_D = [], EQ = {};
   const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
   const niceDate = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   function rebuild() {
     ALL_EQ = EQUATIONS.concat(userItems("equation"));
     ALL_Q = QUESTIONS.concat(userItems("question").filter((q) => window.ADMIN_MODE || !q.date || q.date <= today()));
     EQ = {}; ALL_EQ.forEach((e) => (EQ[e.id] = e));
+    ALL_D = userItems("derivation");
   }
   rebuild();
 
@@ -113,7 +118,7 @@
     $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
     if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
     updateDppCount();
-    ({ home: renderHome, overview: renderOverview, questions: renderQuestions, dpp: renderDpp, formulas: renderFormulas, add: renderAdd, ranks: renderRanks, class: () => renderClass() }[view] || (() => {}))();
+    ({ home: renderHome, overview: renderOverview, questions: renderQuestions, dpp: renderDpp, formulas: renderFormulas, derivations: renderDerivations, add: renderAdd, ranks: renderRanks, class: () => renderClass() }[view] || (() => {}))();
     window.scrollTo(0, 0);
   }
   $$("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.view)));
@@ -186,6 +191,7 @@
     const A = bank.filter((q) => q.part === "A").length, B = bank.length - A;
     $("#hBankCount").textContent = bank.length; $("#hPartA").textContent = `3 marks each · ${A} questions`; $("#hPartB").textContent = `up to 14 marks · ${B} questions`;
     $("#hEqCount").textContent = `${ALL_EQ.length} key equations with notes`;
+    $("#hDerCount").textContent = ALL_D.length ? `${ALL_D.length} step-by-step proof${ALL_D.length > 1 ? "s" : ""}` : "Your faculty will add proofs here";
   }
   $$(".h-li[data-part]").forEach((b) => (b.onclick = () => { state.qMod = 0; state.qEq = null; $("#qPart").value = b.dataset.part; show("questions"); }));
   $$("[data-go]").forEach((b) => (b.onclick = () => show(b.dataset.go)));
@@ -323,6 +329,54 @@
   }
   $("#fSearch").oninput = renderFormulas;
   $("#fPrint").onclick = () => window.print();
+
+  /* ---------------- derivations ---------------- */
+  // steps: one per line; $$…$$ on its own line becomes a centred equation
+  function stepsHTML(text) {
+    const lines = String(text || "").split("\n").map((l) => l.trim()).filter(Boolean);
+    let n = 0;
+    return lines.map((l) => /^\$\$[\s\S]*\$\$$/.test(l)
+      ? `<div class="dv-eq">${esc(l)}</div>`
+      : `<div class="dv-step"><span class="dv-n">${++n}</span><div>${esc(l)}</div></div>`).join("");
+  }
+  function derHTML(d, open) {
+    return `<div class="q dv ${open ? "open" : ""}" id="dv-${esc(d.id)}" style="--mc:${MC[d.m]}">
+      <div class="q-head"><span class="badge mod">Module ${d.m}</span>${d.marks ? `<span class="badge">${esc(d.marks)} marks</span>` : ""}
+        ${d.draft ? `<span class="badge draft">not published</span>` : ""}</div>
+      <h3 class="dv-title">${esc(d.title)}</h3>
+      ${d.goal ? `<div class="dv-goal">${userText(d.goal)}</div>` : ""}
+      <div class="q-actions"><button class="btn small" data-dvtoggle="${esc(d.id)}">${open ? "Hide steps" : "Show derivation"}</button></div>
+      <div class="dv-body">
+        ${stepsHTML(d.steps)}
+        ${d.result ? `<div class="dv-result"><span>Result</span><div class="math" data-tex="${esc(d.result)}"></div></div>` : ""}
+        ${(d.imgs || []).map((src) => `<img class="qimg" src="${src}" alt="derivation page">`).join("")}
+      </div>
+    </div>`;
+  }
+  const dvOpen = new Set();
+  function renderDerivations() {
+    chips($("#dvModuleChips"), state.dvMod || 0, (m) => { state.dvMod = m; renderDerivations(); });
+    const s = $("#dvSearch").value.trim().toLowerCase();
+    const list = ALL_D.filter((d) => (!state.dvMod || d.m === state.dvMod) &&
+      (!s || (d.title + " " + (d.goal || "") + " " + (d.steps || "") + " " + (d.result || "")).toLowerCase().includes(s)));
+    const mods = MODULES.filter((m) => list.some((d) => d.m === m.n));
+    $("#dvList").innerHTML = mods.map((m) => `<div class="mod-head" style="--mc:${MC[m.n]}"><span class="dot"></span><h2>Module ${m.n} — ${esc(m.title)}</h2></div>` +
+      list.filter((d) => d.m === m.n).map((d) => derHTML(d, dvOpen.has(d.id))).join("")).join("") ||
+      `<div class="empty">${ALL_D.length ? `No derivations match your search.` : `No derivations yet — your faculty will add them here.`}</div>`;
+    $("#dvOpenAll").hidden = !list.length;
+    $("#dvOpenAll").textContent = list.length && list.every((d) => dvOpen.has(d.id)) ? "Close all" : "Open all";
+    $$("[data-dvtoggle]").forEach((b) => (b.onclick = () => {
+      const id = b.dataset.dvtoggle, card = $("#dv-" + CSS.escape(id));
+      dvOpen.has(id) ? dvOpen.delete(id) : dvOpen.add(id);
+      card.classList.toggle("open", dvOpen.has(id)); b.textContent = dvOpen.has(id) ? "Hide steps" : "Show derivation";
+    }));
+    renderMath($("#dvList"));
+  }
+  $("#dvSearch").oninput = renderDerivations;
+  $("#dvOpenAll").onclick = () => {
+    const ids = $$("[data-dvtoggle]").map((b) => b.dataset.dvtoggle), all = ids.every((id) => dvOpen.has(id));
+    ids.forEach((id) => (all ? dvOpen.delete(id) : dvOpen.add(id))); renderDerivations();
+  };
 
   /* ---------------- questions ---------------- */
   function filteredQuestions() {
@@ -590,7 +644,7 @@
   }));
 
   const modOpts = MODULES.map((m) => `<option value="${m.n}">Module ${m.n} — ${esc(m.title)}</option>`).join("");
-  $("#aqModule").innerHTML = modOpts; $("#aeModule").innerHTML = modOpts; $("#aqDate").value = today();
+  $("#aqModule").innerHTML = modOpts; $("#aeModule").innerHTML = modOpts; $("#adModule").innerHTML = modOpts; $("#aqDate").value = today();
   $("#aqPart").onchange = () => { if ($("#aqPart").value === "A") $("#aqMarks").value = 3; else if (+$("#aqMarks").value <= 3) $("#aqMarks").value = 7; };
 
   function livePreview(src, dst, display) {
@@ -603,7 +657,21 @@
     };
     $(src).addEventListener("input", run); return run;
   }
-  const prevs = [livePreview("#aqText", "#aqTextPrev"), livePreview("#aqAns", "#aqAnsPrev"), livePreview("#aqHintTex", "#aqHintTexPrev", true), livePreview("#aeTex", "#aeTexPrev", true)];
+  const prevs = [livePreview("#aqText", "#aqTextPrev"), livePreview("#aqAns", "#aqAnsPrev"), livePreview("#aqHintTex", "#aqHintTexPrev", true), livePreview("#aeTex", "#aeTexPrev", true),
+    livePreview("#adGoal", "#adGoalPrev"), livePreview("#adResult", "#adResultPrev", true)];
+  const runStepsPrev = () => { const v = $("#adSteps").value.trim(); $("#adStepsPrev").innerHTML = v ? stepsHTML(v) : ""; renderMath($("#adStepsPrev")); };
+  $("#adSteps").addEventListener("input", runStepsPrev); prevs.push(runStepsPrev);
+
+  // several photos for a derivation
+  let derImgs = [];
+  function showDerImgs() {
+    $("#adImgsPrev").innerHTML = derImgs.map((src, i) => `<div class="dv-thumb"><img src="${src}"><button type="button" class="btn small danger" data-rmder="${i}">Remove</button></div>`).join("");
+    $$("[data-rmder]").forEach((b) => (b.onclick = () => { derImgs.splice(+b.dataset.rmder, 1); showDerImgs(); }));
+  }
+  $("#adImgs").onchange = async (e) => {
+    for (const file of e.target.files) { try { derImgs.push(await readImage(file)); } catch { toast("Could not read " + file.name); } }
+    e.target.value = ""; showDerImgs();
+  };
 
   let picked = new Set(), manualHints = false;
   function autoPick() {
@@ -631,16 +699,20 @@
   const SYM = [["fraction", "\\frac{a}{b}"], ["log₂", "\\log_2 "], ["Σ", "\\sum_{i=1}^{n} "], ["∫", "\\int_{-\\infty}^{\\infty} "], ["xⁿ", "x^{n}"], ["xᵢ", "x_{i}"],
     ["≤", "\\le "], ["≥", "\\ge "], ["⊕", "\\oplus "], ["α", "\\alpha"], ["∞", "\\infty"], ["nCk", "\\binom{n}{k}"], ["√", "\\sqrt{x}"],
     ["matrix", "\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}"], ["text", "\\text{bits/s}"]];
-  $("#aeSymbols").innerHTML = SYM.map(([l, t], i) => `<button type="button" data-sym="${i}">${l}</button>`).join("");
-  $$("#aeSymbols button").forEach((b) => (b.onclick = () => {
-    const ta = $("#aeTex"), ins = SYM[+b.dataset.sym][1], p = ta.selectionStart ?? ta.value.length;
-    ta.value = ta.value.slice(0, p) + ins + ta.value.slice(ta.selectionEnd ?? p); ta.focus(); ta.selectionStart = ta.selectionEnd = p + ins.length;
-    ta.dispatchEvent(new Event("input"));
-  }));
+  function symbolBar(bar, target, wrap) {
+    $(bar).innerHTML = SYM.map(([l], i) => `<button type="button" data-sym="${i}">${l}</button>`).join("");
+    $$(bar + " button").forEach((b) => (b.onclick = () => {
+      const ta = $(target), ins = wrap ? "$" + SYM[+b.dataset.sym][1].trim() + "$" : SYM[+b.dataset.sym][1], p = ta.selectionStart ?? ta.value.length;
+      ta.value = ta.value.slice(0, p) + ins + ta.value.slice(ta.selectionEnd ?? p); ta.focus(); ta.selectionStart = ta.selectionEnd = p + ins.length;
+      ta.dispatchEvent(new Event("input"));
+    }));
+  }
+  symbolBar("#aeSymbols", "#aeTex"); symbolBar("#adSymbols", "#adSteps", true);
 
   $$("#addKind button").forEach((b) => (b.onclick = () => {
     $$("#addKind button").forEach((x) => x.classList.toggle("on", x === b));
     $("#formQuestion").hidden = b.dataset.kind !== "question"; $("#formEquation").hidden = b.dataset.kind !== "equation";
+    $("#formDerivation").hidden = b.dataset.kind !== "derivation";
   }));
   const newId = (p) => p + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
@@ -649,7 +721,8 @@
     imgs.aqImg = imgs.aqAnsImg = ""; showImg("aqImg"); showImg("aqAnsImg"); prevs.forEach((p) => p()); renderHintPick();
   }
   function resetE() { $("#formEquation").reset(); $("#aeId").value = ""; imgs.aeImg = ""; showImg("aeImg"); prevs.forEach((p) => p()); }
-  $("#aqReset").onclick = resetQ; $("#aeReset").onclick = resetE;
+  function resetD() { $("#formDerivation").reset(); $("#adId").value = ""; derImgs = []; showDerImgs(); prevs.forEach((p) => p()); }
+  $("#aqReset").onclick = resetQ; $("#aeReset").onclick = resetE; $("#adReset").onclick = resetD;
 
   function commit(item) {
     LOCAL.items[item.id] = item; LOCAL.deleted = LOCAL.deleted.filter((d) => d !== item.id);
@@ -674,10 +747,23 @@
     try { commit(item); } catch { toast("Browser storage is full"); return; }
     toast("Equation saved (not yet published)"); resetE(); renderHintPick();
   };
+  $("#formDerivation").onsubmit = (e) => {
+    e.preventDefault();
+    const item = { kind: "derivation", id: $("#adId").value || newId("ud"), m: +$("#adModule").value, marks: +$("#adMarks").value || 0,
+      title: $("#adTitle").value.trim(), goal: $("#adGoal").value.trim(), steps: $("#adSteps").value.trim(), result: $("#adResult").value.trim(), imgs: derImgs.slice() };
+    if (!item.steps && !item.imgs.length) { toast("Type the steps or add photos of the derivation"); return; }
+    try { commit(item); } catch { toast("Browser storage is full — publish first, or use fewer/smaller photos"); return; }
+    toast("Derivation saved (not yet published)"); resetD();
+  };
 
   function editItem(id) {
-    const it = userItems("question").concat(userItems("equation")).find((x) => x.id === id); if (!it) return;
-    if (it.q !== undefined) {
+    const it = userItems("question").concat(userItems("equation"), userItems("derivation")).find((x) => x.id === id); if (!it) return;
+    if (kindOf(it) === "derivation") {
+      $("#addKind button[data-kind=derivation]").click();
+      $("#adId").value = it.id; $("#adModule").value = it.m; $("#adMarks").value = it.marks || ""; $("#adTitle").value = it.title || "";
+      $("#adGoal").value = it.goal || ""; $("#adSteps").value = it.steps || ""; $("#adResult").value = it.result || "";
+      derImgs = (it.imgs || []).slice(); showDerImgs();
+    } else if (it.q !== undefined) {
       $("#addKind button[data-kind=question]").click();
       $("#aqId").value = it.id; $("#aqModule").value = it.m; $("#aqPart").value = it.part; $("#aqMarks").value = it.marks; $("#aqType").value = it.type;
       $("#aqDate").value = it.date || ""; $("#aqText").value = it.q || ""; $("#aqHintTex").value = (it.hintTex || []).join("\n"); $("#aqTip").value = it.tip || ""; $("#aqAns").value = it.ans || "";
@@ -692,16 +778,16 @@
   function deleteItem(id) {
     if (!confirm("Remove this item? (Students stop seeing it after you download and upload the file again.)")) return;
     delete LOCAL.items[id];
-    if (PUB.questions.concat(PUB.equations).some((p) => p.id === id)) LOCAL.deleted.push(id);
+    if (PUB.questions.concat(PUB.equations, PUB.derivations).some((p) => p.id === id)) LOCAL.deleted.push(id);
     save("itc-local", LOCAL); rebuild(); renderMyList(); renderHintPick();
   }
   function exportList() {
-    return { questions: userItems("question").map(strip), equations: userItems("equation").map(strip) };
+    return { questions: userItems("question").map(strip), equations: userItems("equation").map(strip), derivations: userItems("derivation").map(strip) };
   }
   function renderMyList() {
     renderWa();
-    const qs = userItems("question"), es = userItems("equation"), pending = Object.keys(LOCAL.items).length + LOCAL.deleted.length;
-    $("#addStatus").innerHTML = `${qs.length} question(s), ${es.length} equation(s) added by you. ` +
+    const qs = userItems("question"), es = userItems("equation"), ds = userItems("derivation"), pending = Object.keys(LOCAL.items).length + LOCAL.deleted.length;
+    $("#addStatus").innerHTML = `${qs.length} question(s), ${es.length} equation(s), ${ds.length} derivation(s) added by you. ` +
       (pending ? `<b style="color:var(--warn)">${pending} change(s) not yet published</b> — press <b>Publish now</b>.` : `<b style="color:var(--ok)">Everything is published.</b>`) +
       (token() ? ` <span class="help">· Publishing key saved on this computer (<a href="#" id="forgetKey">remove</a>)</span>` : "");
     if ($("#forgetKey")) $("#forgetKey").onclick = (e) => { e.preventDefault(); localStorage.removeItem("itc-gh-key"); toast("Publishing key removed from this computer"); renderMyList(); };
@@ -709,7 +795,7 @@
         <span class="badge ${it.draft ? "draft" : "mine"}">${it.status === "published" ? "published" : it.status === "edited" ? "edited — not published" : "new — not published"}</span>
         <div style="margin-top:4px">${it.q !== undefined ? userText((it.q || "(picture)").slice(0, 160)) : esc(it.title)}</div></div>
         <div class="btns"><button class="btn small ghost" data-edit="${esc(it.id)}">Edit</button><button class="btn small danger" data-del="${esc(it.id)}">Delete</button></div></div>`;
-    $("#myList").innerHTML = qs.map((q) => row(q, "Question")).join("") + es.map((e) => row(e, "Equation")).join("") ||
+    $("#myList").innerHTML = qs.map((q) => row(q, "Question")).join("") + es.map((e) => row(e, "Equation")).join("") + ds.map((d) => row(d, "Derivation")).join("") ||
       `<div class="empty">Nothing added yet.</div>`;
     renderMath($("#myList"));
     $$("[data-edit]").forEach((b) => (b.onclick = () => editItem(b.dataset.edit)));
@@ -780,7 +866,7 @@
       const meta = await gh("/contents/js/user-content.js");
       const text = meta ? await gh("/contents/js/user-content.js", {}, true) : "";
       const m = text.match(/=\s*(\{[\s\S]*\})\s*;?\s*$/);
-      const remote = Object.assign({ questions: [], equations: [] }, m ? JSON.parse(m[1]) : {});
+      const remote = Object.assign({ questions: [], equations: [], derivations: [] }, m ? JSON.parse(m[1]) : {});
       // 2. upload new pictures as image files
       const shown = {};
       for (const it of Object.values(LOCAL.items)) {
@@ -793,13 +879,23 @@
           await gh("/contents/" + path, { method: "PUT", body: { message: "Add picture for " + it.id, content: v.split(",")[1] } });
           shown[path] = v; it[fld] = path;
         }
+        if (Array.isArray(it.imgs)) for (let i = 0; i < it.imgs.length; i++) {
+          const v = it.imgs[i];
+          if (!v || !v.startsWith("data:")) continue;
+          const ext = (v.match(/^data:image\/(\w+)/) || [, "jpg"])[1].replace("jpeg", "jpg");
+          const path = `images/${it.id}-p${i + 1}-${Date.now().toString(36)}.${ext}`;
+          btn.textContent = "Uploading picture…";
+          await gh("/contents/" + path, { method: "PUT", body: { message: "Add picture for " + it.id, content: v.split(",")[1] } });
+          shown[path] = v; it.imgs[i] = path;
+        }
       }
       // 3. apply this computer's changes on top of what's on GitHub
       const del = new Set(LOCAL.deleted);
       remote.questions = remote.questions.filter((q) => !del.has(q.id));
       remote.equations = remote.equations.filter((e) => !del.has(e.id));
+      remote.derivations = remote.derivations.filter((d) => !del.has(d.id));
       for (const it of Object.values(LOCAL.items)) {
-        const list = it.kind === "question" ? remote.questions : remote.equations, clean = strip(it), i = list.findIndex((x) => x.id === it.id);
+        const list = remote[LISTKEY[it.kind]], clean = strip(it), i = list.findIndex((x) => x.id === it.id);
         i >= 0 ? (list[i] = clean) : list.push(clean);
       }
       remote.updated = Date.now();
@@ -808,7 +904,10 @@
       await gh("/contents/js/user-content.js", { method: "PUT", body: { message: `Faculty update: ${changes} change(s) from the dashboard`, content: b64(js), sha: meta ? meta.sha : undefined } });
       // 4. show it here immediately (pictures from memory until the site rebuilds)
       const display = JSON.parse(JSON.stringify(remote));
-      display.questions.concat(display.equations).forEach((x) => ["img", "ansImg"].forEach((f) => { if (shown[x[f]]) x[f] = shown[x[f]]; }));
+      display.questions.concat(display.equations, display.derivations).forEach((x) => {
+        ["img", "ansImg"].forEach((f) => { if (shown[x[f]]) x[f] = shown[x[f]]; });
+        if (x.imgs) x.imgs = x.imgs.map((p) => shown[p] || p);
+      });
       try { save("itc-pending-pub", display); } catch { /* storage full: fine, site catches up in a minute */ }
       PUB = display; LOCAL = { items: {}, deleted: [] }; save("itc-local", LOCAL); rebuild(); renderAdd();
       modal(`<h2>Published ✓</h2><p>${changes} change(s) saved to the website. Students will see them in about a minute (they may need to refresh the page).</p>`);
@@ -955,6 +1054,56 @@
     } finally { btn.disabled = false; btn.textContent = "Write it with AI"; }
   }
   $("#aiEq").onclick = aiEquation;
+
+  async function aiDerivation() {
+    if (!aiKey()) { toast("Add your AI key first (box on the right)"); $("#aiKeyState").scrollIntoView({ behavior: "smooth" }); return; }
+    const title = $("#adTitle").value.trim(), goal = $("#adGoal").value.trim(), rough = $("#adSteps").value.trim();
+    if (!title && !goal && !derImgs.length) { toast("Type a title or add photos first"); return; }
+    const btn = $("#aiDer"), msg = $("#aiDerMsg");
+    btn.disabled = true; btn.textContent = "Thinking…"; msg.textContent = "This can take up to a minute.";
+    try {
+      const Anthropic = await loadSdk();
+      const client = new Anthropic({ apiKey: aiKey(), dangerouslyAllowBrowser: true });
+      const mod = MODULES.find((m) => m.n === +$("#adModule").value), marks = +$("#adMarks").value || 0;
+      const content = [];
+      for (const img of derImgs.filter((x) => x.startsWith("data:"))) {
+        const [, mt, data] = img.match(/^data:(image\/[\w+]+);base64,(.*)$/) || [];
+        if (data) content.push({ type: "image", source: { type: "base64", media_type: mt, data } });
+      }
+      content.push({ type: "text", text: `Course: EC600C Information Theory and Coding (B.Tech ECE, Semester VI).\nModule ${mod.n}: ${mod.title}. Topics: ${mod.topics.join("; ")}.\n` +
+        (marks ? `Exam weight: ${marks} marks.\n` : "") + (title ? `Title: ${title}\n` : "") + (goal ? `What to derive: ${goal}\n` : "") +
+        (rough ? `The faculty's rough notes (keep their approach):\n${rough}\n` : "") + (derImgs.length ? "Photos of a handwritten derivation are attached — transcribe and tidy it, keeping its method.\n" : "") });
+      const response = await client.beta.messages.create({
+        model: "claude-opus-5-5", max_tokens: 16000,
+        betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+        output_config: { effort: "high", format: { type: "json_schema", schema: {
+          type: "object", additionalProperties: false, required: ["title", "goal", "steps", "result"],
+          properties: { title: { type: "string" }, goal: { type: "string" }, steps: { type: "array", items: { type: "string" } }, result: { type: "string" } },
+        } } },
+        system: "You are a professor of Information Theory and Coding writing exam-ready derivations for engineering students. " +
+          "title: short name of the derivation. goal: one sentence stating what is derived or proved, maths in $...$. " +
+          "steps: the derivation as an ordered list; each item is ONE step: either a short sentence of reasoning with inline maths in $...$, " +
+          "or a single displayed equation written as $$...$$ and nothing else. Alternate explanation and equations the way a good textbook does; " +
+          "include every step an examiner expects for the marks. Use KaTeX-compatible LaTeX, no HTML or Markdown, no step numbers. " +
+          "result: the final result as bare LaTeX without $ signs.",
+        messages: [{ role: "user", content }],
+      });
+      if (response.stop_reason === "refusal") throw new Error("The AI declined this request.");
+      if (response.stop_reason === "max_tokens") throw new Error("The derivation was too long — try a narrower title.");
+      const out = JSON.parse(response.content.find((b) => b.type === "text").text);
+      if (!title) $("#adTitle").value = out.title;
+      if (!goal) $("#adGoal").value = out.goal;
+      $("#adSteps").value = out.steps.map((x) => x.replace(/\s*\n\s*/g, " ").trim()).join("\n");
+      $("#adResult").value = out.result;
+      prevs.forEach((p) => p());
+      msg.innerHTML = "<b>Done.</b> Check every step in the preview and correct anything before you Save.";
+    } catch (e) {
+      const st = e && e.status;
+      msg.innerHTML = `<span class="err">${esc(st === 401 ? "The AI key was not accepted — remove it and paste it again." :
+        st === 429 ? "Too many requests just now — wait a minute and try again." : "AI failed: " + ((e && e.message) || e))}</span>`;
+    } finally { btn.disabled = false; btn.textContent = "Write it with AI"; }
+  }
+  $("#aiDer").onclick = aiDerivation;
 
   $("#discardBtn").onclick = () => {
     if (!confirm("Throw away everything that is not yet published?")) return;
@@ -1266,7 +1415,7 @@
   }
 
   /* ---------------- start ---------------- */
-  const start = () => show(["home", "overview", "questions", "dpp", "formulas", "tools", "add", "ranks", "class"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
+  const start = () => show(["home", "overview", "questions", "dpp", "formulas", "derivations", "tools", "add", "ranks", "class"].includes(location.hash.slice(1)) ? location.hash.slice(1) : DEFAULT_VIEW);
   window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (v && v !== state.view) show(v); });
   if (window.katex) start(); else window.addEventListener("load", start);
   cloudInit();
