@@ -340,9 +340,13 @@
           </div>
           <p class="help" style="margin:6px 0 0">Derivations appear in the students' <b>Derivations</b> page. Type the steps, upload photos of a handwritten derivation, convert a PDF / Word document, or give just the title and press <b>Write it with AI</b>.</p>
           <div class="doc-convert">
-            <b>Have it in a PDF or Word file?</b>
-            <p class="help">Choose the file — the AI reads it and types the derivation into the form below, with proper equations. The file itself is <b>not</b> put on the website; students only see the typed steps. If the file has several derivations, each one becomes its own entry.</p>
-            <div class="filter-row"><input type="file" id="adDoc" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></div>
+            <b>Have it in a PDF, Word file or photo?</b>
+            <p class="help">Choose the file, then pick how to turn it into typed steps. The file itself is <b>not</b> put on the website — students only see the typed steps.</p>
+            <div class="filter-row"><input type="file" id="adDoc" accept=".pdf,.docx,image/*,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></div>
+            <div class="doc-btns">
+              <div><button class="btn ai" type="button" id="adDocAi">Convert with AI</button><span class="help">Best result: equations typed properly. Needs the AI key (a few cents). Several derivations in one file become separate entries.</span></div>
+              <div><button class="btn ghost" type="button" id="adDocOcr">Read text — free, no AI key</button><span class="help">Copies the text into the Steps box for you to tidy. Words come out well; equations usually need fixing by hand.</span></div>
+            </div>
             <div class="help" id="adDocMsg"></div>
           </div>
           <label>Title<input id="adTitle" required placeholder="e.g. Capacity of the binary symmetric channel"></label>

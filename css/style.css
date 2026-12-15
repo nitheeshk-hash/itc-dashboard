@@ -442,3 +442,8 @@ html:not(.teacher) .teacher-only{display:none!important}
 a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .doc-convert{background:#f4f1ff;border:1px solid #e0d9ff;border-radius:14px;padding:12px 14px;margin:12px 0 4px}
 .doc-convert p{margin:4px 0 8px}
+.doc-btns{display:grid;gap:8px;margin-top:8px}
+.doc-btns>div{display:flex;gap:10px;align-items:center}
+.doc-btns .btn{flex:none;min-width:230px;justify-content:center}
+.doc-btns .help{font-size:13px}
+@media (max-width:600px){.doc-btns>div{flex-direction:column;align-items:stretch}}

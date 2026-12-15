@@ -1115,16 +1115,17 @@
   }
   async function convertDoc(file) {
     const msg = $("#adDocMsg"), input = $("#adDoc");
-    if (!aiKey()) { msg.innerHTML = `<span class="err">Converting needs the AI key — add it in the “AI assistant settings” box, then choose the file again.</span>`; $("#aiKeyState").scrollIntoView({ behavior: "smooth" }); return; }
-    const pdf = /\.pdf$/i.test(file.name), docx = /\.docx$/i.test(file.name);
-    if (!pdf && !docx) { msg.innerHTML = `<span class="err">Please choose a PDF or a .docx Word file. (For an old .doc file, open it in Word and “Save As” .docx or PDF.)</span>`; return; }
+    if (!aiKey()) { msg.innerHTML = `<span class="err">Converting with AI needs the AI key — add it in the “AI assistant settings” box. Or press <b>Read text — free, no AI key</b> instead.</span>`; $("#aiKeyState").scrollIntoView({ behavior: "smooth" }); return; }
+    const pdf = /\.pdf$/i.test(file.name), docx = /\.docx$/i.test(file.name), img = /^image\//.test(file.type);
+    if (!pdf && !docx && !img) { msg.innerHTML = `<span class="err">Please choose a PDF, a .docx Word file or a photo. (For an old .doc file, open it in Word and “Save As” .docx or PDF.)</span>`; return; }
     if (file.size > 30 * 1048576) { msg.innerHTML = `<span class="err">That file is over 30 MB — too large for the AI. Split it or save a smaller copy.</span>`; return; }
-    input.disabled = true; msg.innerHTML = `<b>Reading “${esc(file.name)}”…</b> This can take 1–3 minutes for a long document. Keep this page open.`;
+    input.disabled = true; $("#adDocAi").disabled = true; msg.innerHTML = `<b>Reading “${esc(file.name)}”…</b> This can take 1–3 minutes for a long document. Keep this page open.`;
     try {
       const Anthropic = await loadSdk();
       const client = new Anthropic({ apiKey: aiKey(), dangerouslyAllowBrowser: true });
       const content = [];
       if (pdf) content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: await fileB64(file) } });
+      else if (img) { const [, mt, data] = (await readImage(file)).match(/^data:(image\/[\w+]+);base64,(.*)$/); content.push({ type: "image", source: { type: "base64", media_type: mt, data } }); }
       else {
         if (!window.mammoth) throw new Error("The Word reader did not load — check the internet connection and reload the page.");
         const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
@@ -1178,9 +1179,108 @@
         st === 400 && /credit|balance/i.test(e.message) ? "Your Anthropic account has no credit — add some under Billing." :
         st === 413 || /too large|exceed/i.test((e && e.message) || "") ? "The document is too large for the AI — split it into smaller files." :
         "Could not convert: " + ((e && e.message) || e))}</span>`;
-    } finally { input.disabled = false; }
+    } finally { input.disabled = false; $("#adDocAi").disabled = false; }
   }
-  $("#adDoc").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) convertDoc(f); };
+  /* ---- free text reading (no AI): PDF text layer via pdf.js, Word via mammoth, photos / scanned pages via Tesseract OCR ---- */
+  let pdfjsP = null, tessP = null;
+  const loadPdfjs = () => (pdfjsP ||= import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs").then((m) => {
+    m.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs"; return m; }));
+  const loadTess = () => (tessP ||= new Promise((res, rej) => {
+    if (window.Tesseract) return res(window.Tesseract);
+    const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+    sc.onload = () => res(window.Tesseract); sc.onerror = () => { tessP = null; rej(new Error("Could not load the OCR reader — check the internet connection.")); };
+    document.head.appendChild(sc);
+  }));
+  const texSafe = (t) => t.replace(/[\\{}$]/g, (c) => "\\" + c);
+  // rebuild readable lines from a PDF page's text pieces; small raised / lowered pieces become super- / subscripts
+  function pdfPageLines(items, pageW) {
+    const it = items.filter((i) => i.str && i.str.trim() !== "" || i.str === " ").map((i) => ({ s: i.str, x: i.transform[4], y: i.transform[5], h: Math.abs(i.transform[3]) || Math.abs(i.height) || 10, w: i.width }));
+    if (!it.length) return [];
+    const mainH = it.map((i) => i.h).sort((a, b) => a - b)[Math.floor(it.length * 0.75)] || 10;
+    const big = it.filter((i) => i.h >= mainH * 0.85).sort((a, b) => b.y - a.y);
+    const lines = [];
+    for (const i of big) { const L = lines.find((l) => Math.abs(l.y - i.y) < mainH * 0.45); L ? L.items.push(i) : lines.push({ y: i.y, items: [i] }); }
+    for (const i of it.filter((i) => i.h < mainH * 0.85)) {  // attach small pieces to the nearest line
+      let best = null, bd = Infinity; for (const l of lines) { const d = Math.abs(l.y - i.y); if (d < bd) { bd = d; best = l; } }
+      if (best && bd < mainH * 1.1) best.items.push({ ...i, sub: i.y < best.y - mainH * 0.1, sup: i.y > best.y + mainH * 0.1 });
+      else lines.push({ y: i.y, items: [i] });
+    }
+    lines.sort((a, b) => b.y - a.y);
+    return lines.map((l) => {
+      l.items.sort((a, b) => a.x - b.x);
+      let out = "", end = null;
+      for (const i of l.items) {
+        if (end !== null && i.x - end > mainH * 0.2 && !/\s$/.test(out)) out += " ";
+        const t = i.s;
+        out += i.sub && t.trim() ? `$_{${texSafe(t.trim())}}$` : i.sup && t.trim() ? `$^{${texSafe(t.trim())}}$` : t.replace(/\$/g, "\\$");
+        end = i.x + i.w;
+      }
+      const left = l.items[0].x, right = end;
+      const lh = Math.max(...l.items.filter((i) => !i.sub && !i.sup).map((i) => i.h), 0);
+      return { t: out.replace(/\s+/g, " ").trim(), left, right, h: lh, centred: left > pageW * 0.2 && pageW - right > pageW * 0.2 };
+    }).filter((l) => l.t);
+  }
+  // join lines that simply wrap onto the next line; keep short / centred lines (usually equations) on their own
+  function joinLines(lines) {
+    const out = []; const maxR = Math.max(...lines.map((l) => l.right || 0));
+    for (let k = 0; k < lines.length; k++) {
+      const l = lines[k], prev = out[out.length - 1];
+      const sameSize = prev && Math.abs((prev.h || 0) - (l.h || 0)) <= 0.12 * Math.max(prev.h || 1, l.h || 1);
+      if (prev && prev.wraps && !l.centred && sameSize) prev.t += " " + l.t, prev.wraps = l.right > maxR * 0.85;
+      else out.push({ t: l.t, h: l.h, wraps: !l.centred && l.right > maxR * 0.85 });
+    }
+    return out.map((l) => l.t);
+  }
+  async function ocrImage(src, label) {
+    const T = await loadTess(), msg = $("#adDocMsg");
+    const r = await T.recognize(src, "eng", { logger: (m) => { if (m.status === "recognizing text") msg.innerHTML = `<b>Reading ${esc(label)}…</b> ${Math.round(m.progress * 100)}%`; else if (/load/.test(m.status)) msg.innerHTML = `<b>Getting the free OCR reader ready…</b> (first time only, about 10 MB)`; } });
+    return r.data.text.split("\n").map((x) => x.replace(/\$/g, "\\$").trim()).filter(Boolean);
+  }
+  async function readDocFree() {
+    const file = $("#adDoc").files[0], msg = $("#adDocMsg");
+    if (!file) { toast("Choose a file first"); return; }
+    const name = file.name, pdf = /\.pdf$/i.test(name), docx = /\.docx$/i.test(name), img = /^image\//.test(file.type);
+    if (!pdf && !docx && !img) { msg.innerHTML = `<span class="err">Please choose a PDF, a .docx Word file or a photo.</span>`; return; }
+    const btns = [$("#adDocAi"), $("#adDocOcr")]; btns.forEach((b) => (b.disabled = true));
+    let lines = [], ocrUsed = false;
+    try {
+      if (docx) {
+        if (!window.mammoth) throw new Error("The Word reader did not load — reload the page.");
+        lines = (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value.split("\n").map((x) => x.replace(/\$/g, "\\$").trim()).filter(Boolean);
+      } else if (img) {
+        ocrUsed = true; lines = await ocrImage(await readImage(file), "the photo");
+      } else {
+        msg.innerHTML = `<b>Opening the PDF…</b>`;
+        const pdfjs = await loadPdfjs(), doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+        for (let n = 1; n <= doc.numPages; n++) {
+          const page = await doc.getPage(n), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
+          let pl = pdfPageLines(tc.items, vp.width)
+            .filter((l) => !/^(page \d+|.{0,60}page \d+)$/i.test(l.t.replace(/\$[^$]*\$/g, "")) || l.t.length > 80); // drop running headers / footers
+          if (pl.map((l) => l.t).join("").length < 25) {  // no text layer: a scanned page — OCR it
+            ocrUsed = true;
+            const sc = 2, cv = document.createElement("canvas"), v2 = page.getViewport({ scale: sc });
+            cv.width = v2.width; cv.height = v2.height;
+            await page.render({ canvasContext: cv.getContext("2d"), viewport: v2 }).promise;
+            lines.push(...(await ocrImage(cv, `page ${n} of ${doc.numPages}`)));
+          } else { msg.innerHTML = `<b>Reading page ${n} of ${doc.numPages}…</b>`; lines.push(...joinLines(pl)); }
+        }
+      }
+      if (!lines.length) throw new Error("No text could be found in that file.");
+      const ta = $("#adSteps");
+      if (ta.value.trim() && !confirm("Replace what is already in the Steps box with the text from the file?")) return;
+      ta.value = lines.join("\n");
+      if (!$("#adTitle").value.trim()) $("#adTitle").value = name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+      prevs.forEach((p) => p());
+      msg.innerHTML = `<b>Done — ${lines.length} lines copied into the Steps box.</b> Now tidy it: delete lines you don't need, and fix the equations ` +
+        `(type them between $ signs, or use the symbol buttons — the preview shows how it will look). ` + (ocrUsed ? `Text read from pictures can have mistakes — check it carefully. ` : "") + `Then press <b>Save derivation</b>.`;
+      $("#adSteps").scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (e) {
+      msg.innerHTML = `<span class="err">Could not read the file: ${esc((e && e.message) || e)}</span>`;
+    } finally { btns.forEach((b) => (b.disabled = false)); }
+  }
+  $("#adDocOcr").onclick = readDocFree;
+  $("#adDocAi").onclick = () => { const f = $("#adDoc").files[0]; if (!f) { toast("Choose a file first"); return; } convertDoc(f); };
+  $("#adDoc").onchange = () => { $("#adDocMsg").innerHTML = ""; };
 
   $("#discardBtn").onclick = () => {
     if (!confirm("Throw away everything that is not yet published?")) return;
