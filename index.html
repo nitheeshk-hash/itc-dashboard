@@ -338,22 +338,12 @@
             <label>Module<select id="adModule"></select></label>
             <label>Marks (optional)<input id="adMarks" type="number" min="0" max="14" placeholder="e.g. 7"></label>
           </div>
-          <p class="help" style="margin:6px 0 0">Derivations appear in the students' <b>Derivations</b> page. Type the steps, upload photos of a handwritten derivation, convert a PDF / Word document, or give just the title and press <b>Write it with AI</b>.</p>
-          <div class="doc-convert">
-            <b>Have it in a PDF, Word file or photo?</b>
-            <p class="help">Choose the file, then pick how to turn it into typed steps. The file itself is <b>not</b> put on the website — students only see the typed steps.</p>
-            <div class="filter-row"><input type="file" id="adDoc" accept=".pdf,.docx,image/*,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></div>
-            <div class="doc-btns">
-              <div><button class="btn ai" type="button" id="adDocAi">Convert with AI</button><span class="help">Best result: equations typed properly. Needs the AI key (a few cents). Several derivations in one file become separate entries.</span></div>
-              <div><button class="btn ghost" type="button" id="adDocOcr">Read text — free, no AI key</button><span class="help">Copies the text into the Steps box for you to tidy. Words come out well; equations usually need fixing by hand.</span></div>
-            </div>
-            <div class="help" id="adDocMsg"></div>
-          </div>
+          <p class="help" style="margin:6px 0 0">Derivations appear in the students' <b>Derivations</b> page. Just upload the PDF — or type the steps, upload photos, or give the title and press <b>Write it with AI</b>.</p>
           <label>Title<input id="adTitle" required placeholder="e.g. Capacity of the binary symmetric channel"></label>
           <label>What to derive / prove (optional) <span class="help">Maths between $ signs</span><textarea id="adGoal" rows="2" placeholder="Show that $C = 1 - H(p)$ bits per channel use."></textarea></label>
           <div class="preview" id="adGoalPrev"></div>
           <div class="ai-bar"><button class="btn ai" type="button" id="aiDer">Write it with AI</button>
-            <span class="help" id="aiDerMsg">Writes the step-by-step derivation from the title (or from your photos) for you to check.</span></div>
+            <span class="help" id="aiDerMsg">Writes the step-by-step derivation from the title (or from your photos / document) for you to check.</span></div>
           <label>Steps <span class="help">— one step per line. Inline maths in $…$, a big centred equation in $$…$$</span><textarea id="adSteps" rows="10" placeholder="Start from the definition of mutual information: $I(X;Y) = H(Y) - H(Y|X)$&#10;$$H(Y|X) = H(p)$$&#10;…"></textarea></label>
           <div class="symbols" id="adSymbols"></div>
           <div class="preview der-prev" id="adStepsPrev"></div>
@@ -361,6 +351,9 @@
           <div class="preview eq-prev" id="adResultPrev"></div>
           <label>Photos of the derivation (optional, you can pick several)<input type="file" id="adImgs" accept="image/*" multiple></label>
           <div class="img-prev" id="adImgsPrev"></div>
+          <label>PDF of the derivation (optional) <span class="help">— shown to students right on the page, on phones too; up to 25 MB</span>
+            <input type="file" id="adFiles" accept=".pdf,application/pdf" multiple></label>
+          <div class="dv-files" id="adFilesPrev"></div>
           <div class="row"><button class="btn" type="submit">Save derivation</button><button class="btn ghost" type="button" id="adReset">Clear form</button></div>
         </form>
       </div>
@@ -418,7 +411,6 @@
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="js/data.js"></script>
-<script>if (window.ADMIN_MODE) document.write('<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer><\/script>');</script>
 <script>document.write('<script src="js/user-content.js?v=' + Date.now() + '"><\/script>');</script>
 <script src="js/firebase-config.js"></script>
 <script src="js/app.js"></script>
