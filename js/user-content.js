@@ -56,5 +56,25 @@ window.USER_CONTENT = {
   }
  ],
  "equations": [],
- "updated": 1797257015674
+ "derivations": [
+  {
+   "id": "ud-mxo0ra64301",
+   "m": 1,
+   "marks": 0,
+   "title": "Maximum Entropy Property (Extremal Property)",
+   "goal": "",
+   "steps": "",
+   "result": "",
+   "imgs": [],
+   "files": [
+    {
+     "name": "maximum_entropy_property_derivation.pdf",
+     "type": "application/pdf",
+     "size": 30622,
+     "src": "files/ud-mxo0ra64301-mxo0rrxw-maximum_entropy_property_derivation.pdf"
+    }
+   ]
+  }
+ ],
+ "updated": 1797297912553
 };
