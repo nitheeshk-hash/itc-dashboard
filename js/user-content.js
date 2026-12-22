@@ -88,6 +88,24 @@ window.USER_CONTENT = {
    "img": "",
    "ansImg": "",
    "date": "2026-12-22"
+  },
+  {
+   "id": "u-mxxzww6d5xi",
+   "m": 1,
+   "part": "A",
+   "marks": 3,
+   "type": "numerical",
+   "q": "A student travels to college either by bus or by bike. The student takes the bus on 60% of days and the bike on 40% of days. On bus days, the student is late 30% of the time. On bike days, the student is late 10% of the time.\n\n(a) What is the probability that the student is late on a given day?\n\n(b) One day, the student arrives late. What is the probability that the student came by bus? What is the probability that the student came by bike?\n\n(c) Which mode of transport did the student most likely use that day?",
+   "hints": [
+    "condent",
+    "marginal"
+   ],
+   "hintTex": [],
+   "tip": "",
+   "ans": "",
+   "img": "",
+   "ansImg": "",
+   "date": "2026-12-22"
   }
  ],
  "equations": [],
@@ -111,5 +129,5 @@ window.USER_CONTENT = {
    ]
   }
  ],
- "updated": 1797900674640
+ "updated": 1797901134823
 };
