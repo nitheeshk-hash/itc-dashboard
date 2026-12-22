@@ -70,6 +70,24 @@ window.USER_CONTENT = {
    "img": "images/u-mxxzdlqj2tr-img-mxxzdoep.jpg",
    "ansImg": "",
    "date": "2026-12-22"
+  },
+  {
+   "id": "u-mxxzn0m9gbu",
+   "m": 1,
+   "part": "A",
+   "marks": 3,
+   "type": "numerical",
+   "q": "You go to college by bus or by bike.\n\nYou take the bus on 6 days out of 10. On bus days, you are late 3 times out of 10.\nYou take the bike on 4 days out of 10. On bike days, you are late 1 time out of 10.\n\nFind total Chance of being late:",
+   "hints": [
+    "condent",
+    "marginal"
+   ],
+   "hintTex": [],
+   "tip": "",
+   "ans": "",
+   "img": "",
+   "ansImg": "",
+   "date": "2026-12-22"
   }
  ],
  "equations": [],
@@ -93,5 +111,5 @@ window.USER_CONTENT = {
    ]
   }
  ],
- "updated": 1797900237928
+ "updated": 1797900674640
 };
