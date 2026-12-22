@@ -53,6 +53,23 @@ window.USER_CONTENT = {
    "img": "",
    "ansImg": "",
    "date": "2026-12-14"
+  },
+  {
+   "id": "u-mxxzdlqj2tr",
+   "m": 1,
+   "part": "A",
+   "marks": 3,
+   "type": "numerical",
+   "q": "A zero memory source has a source alphabet S = {51, $2, $3}, with P = {1/2, 1/4, 1/4}. Find the entropy of the source. Find the entropy of\nthe second extension and verify.",
+   "hints": [
+    "extension"
+   ],
+   "hintTex": [],
+   "tip": "",
+   "ans": "",
+   "img": "images/u-mxxzdlqj2tr-img-mxxzdoep.jpg",
+   "ansImg": "",
+   "date": "2026-12-22"
   }
  ],
  "equations": [],
@@ -76,5 +93,5 @@ window.USER_CONTENT = {
    ]
   }
  ],
- "updated": 1797298703240
+ "updated": 1797900237928
 };
