@@ -60,7 +60,7 @@ window.USER_CONTENT = {
    "part": "A",
    "marks": 3,
    "type": "numerical",
-   "q": "A zero memory source has a source alphabet S = {51, $2, $3}, with P = {1/2, 1/4, 1/4}. Find the entropy of the source. Find the entropy of\nthe second extension and verify.",
+   "q": "A zero memory source has a source alphabet S = {S1, S2, S3}, with P = {1/2, 1/4, 1/4}. Find the entropy of the source. Find the entropy of\nthe second extension and verify.",
    "hints": [
     "extension"
    ],
@@ -129,5 +129,5 @@ window.USER_CONTENT = {
    ]
   }
  ],
- "updated": 1797901134823
+ "updated": 1797914243083
 };
